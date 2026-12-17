@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Paper Library PDF Import
 // @namespace    paper-library-preview
-// @version      1.4.0
+// @version      1.5.0
 // @description  File a PDF you select in the local numbered Papers library.
 // @match        https://*/*
 // @match        http://*/*
@@ -32,7 +32,11 @@
     } catch {
       throw new Error('Enter the full PDF address.');
     }
-    if (!['https:', 'http:'].includes(url.protocol) || url.username || url.password) {
+    if (url.protocol === 'blob:') {
+      if (url.origin !== location.origin) {
+        throw new Error('Open the original website and use Save PDF from blob URL there. For extension PDFs, press Ctrl+S and use Preview latest download.');
+      }
+    } else if (!['https:', 'http:'].includes(url.protocol) || url.username || url.password) {
       throw new Error('Use an HTTP or HTTPS PDF address, or choose a PDF file.');
     }
     url.hash = '';
@@ -45,6 +49,7 @@
   }
 
   function downloadPdf(url) {
+    if (url.startsWith('blob:')) return readBlob(url);
     return new Promise((resolve, reject) => {
       const accessError = () => new Error('The site did not return a PDF. Try its download link, then choose the saved file in Paper Library.');
       const request = GM_xmlhttpRequest({
@@ -70,6 +75,17 @@
         onabort: () => reject(new Error('The PDF download was stopped.')),
       });
     });
+  }
+
+  async function readBlob(url) {
+    const response = await fetch(pdfUrl(url)).catch(() => null);
+    if (!response?.ok) throw new Error('The PDF link expired or is private to another tab. Reopen it on the original website.');
+    if (Number(response.headers.get('Content-Length')) > maxBytes) {
+      throw new Error('The PDF exceeds the 256 MB import limit.');
+    }
+    const pdf = await response.blob();
+    if (await pdf.slice(0, 5).text() !== '%PDF-') throw new Error('This blob does not contain a PDF.');
+    return {pdf, filename: 'Paper.pdf'};
   }
 
   async function savePdf({pdf, filename}, title, token) {
@@ -252,7 +268,8 @@
   function pdfLink(link) {
     const label = (link.getAttribute('aria-label') || link.textContent || '').replace(/\s+/g, ' ').trim();
     const download = /^(?:download|view|open)?\s*(?:the )?pdf\b/i.test(label);
-    if (download || link.type === 'application/pdf' || /\.pdf(?:[?#]|$)/i.test(link.href)) {
+    if (download || link.type === 'application/pdf' || /\.pdf(?:[?#]|$)/i.test(link.href) ||
+        (link.protocol === 'blob:' && /\.pdf$/i.test(link.download || label))) {
       return {label, download};
     }
   }
@@ -276,10 +293,13 @@
       const match = pdfLink(link);
       if (match) add(link.href, match.label, match.download ? articleTitle : '');
     }
+    for (const embed of document.querySelectorAll('iframe[src^="blob:"],embed[src^="blob:"],object[data^="blob:"]')) {
+      add(embed.src || embed.data, embed.title || 'Embedded PDF');
+    }
     return [...options.values()];
   }
 
-  async function save(preview = false) {
+  async function save(preview = false, selected = null) {
     if (active) return;
     const token = GM_getValue(pairingKey, '');
     if (!token) {
@@ -288,7 +308,7 @@
     }
     active = true;
     try {
-      const links = pdfLinks();
+      const links = selected ? [selected] : pdfLinks();
       let selection = links[0];
       if (links.length > 1) {
         const choice = prompt('Choose the PDF to save\n' + links.map((link, i) =>
@@ -300,8 +320,13 @@
         openImport();
         return;
       }
-      if (preview) return openPreview(selection);
+      if (preview && !selection.url.startsWith('blob:')) return openPreview(selection);
       const download = await downloadPdf(selection.url);
+      if (selection.url.startsWith('blob:')) {
+        const title = prompt('Save this PDF to Papers? Leave the title blank to use PDF metadata.', selection.title || '');
+        if (title === null) return;
+        selection.title = title.trim();
+      }
       alert(receiptMessage(await savePdf(download, selection.title, token)));
     } catch (error) {
       alert(error.message);
@@ -326,7 +351,7 @@
     button?.remove();
     button = document.createElement('button');
     button.type = 'button';
-    button.textContent = 'Preview in Papers';
+    button.textContent = url.startsWith('blob:') ? 'Save to Papers' : 'Preview in Papers';
     button.style.cssText = 'all:initial;position:fixed;z-index:2147483647;background:#21523c;color:white;font:600 15px/22px "Google Sans",system-ui,sans-serif;padding:9px 16px;border-radius:30px;cursor:pointer;box-shadow:0 2px 8px #0003';
     document.body.append(button);
     const rect = link.getBoundingClientRect();
@@ -339,10 +364,22 @@
     button.addEventListener('click', click => {
       if (!click.isTrusted) return;
       button.remove();
-      openPreview({url});
+      if (url.startsWith('blob:')) save(false, {url, title: ''});
+      else openPreview({url});
     });
   });
   GM_registerMenuCommand('Preview PDF in Papers', () => save(true));
+  GM_registerMenuCommand('Save PDF from blob URL', () => {
+    const value = prompt('Paste the blob URL created by this website.');
+    if (!value) return;
+    try {
+      const url = pdfUrl(value.trim());
+      if (!url.startsWith('blob:')) throw new Error('Enter a blob: URL.');
+      save(false, {url, title: ''});
+    } catch (error) {
+      alert(error.message);
+    }
+  });
   GM_registerMenuCommand('Save PDF to Papers', () => save());
   GM_registerMenuCommand('Open PDF import', openImport);
 })();

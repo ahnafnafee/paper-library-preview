@@ -13,10 +13,22 @@
   let selectedFile;
 
   address.addEventListener('input', () => {
-    if (!/^blob:/i.test(address.value.trim())) return;
-    address.value = '';
-    status.textContent = 'This address is private to the PDF tab. Save the PDF to Downloads with Ctrl+S, then select Preview latest download.';
-    latest.focus();
+    const value = address.value.trim();
+    if (address.validity.customError && status.textContent === address.validationMessage) status.textContent = '';
+    address.setCustomValidity('');
+    if (!/^blob:/i.test(value) || new URL(value).origin === location.origin) return;
+    const message = /^blob:moz-extension:|^blob:chrome-extension:/i.test(value)
+      ? 'Only the extension that created this PDF can read its address. Press Ctrl+S in the PDF tab, then choose Preview latest download.'
+      : 'On the original website, open Tampermonkey → Save PDF from blob URL and paste this address there.';
+    address.setCustomValidity(message);
+    status.textContent = message;
+  });
+
+  form.elements.pdfFile.addEventListener('change', () => {
+    if (form.elements.pdfFile.files.length && address.validity.customError) {
+      address.value = '';
+      address.dispatchEvent(new Event('input'));
+    }
   });
 
   async function localRequest(path, options = {}) {
