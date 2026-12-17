@@ -2,7 +2,7 @@ param([switch]$Register)
 
 $ErrorActionPreference = 'Stop'
 $paperRoot = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..\..')).Path
-$taskName = 'DCXR Paper Library Automatic Index'
+$taskName = 'Paper Library Automatic Index'
 $uvPath = Join-Path $env:USERPROFILE '.local\bin\uv.exe'
 $python = & $uvPath python find --no-project 3.12
 if ($LASTEXITCODE -ne 0 -or -not $python) { throw 'The Python 3.12 runtime could not be found.' }
@@ -30,7 +30,7 @@ if ($Register) {
     }
     $definition = @{
         TaskName = $taskName; Action = $action; Trigger = $trigger; Principal = $principal; Settings = $settings
-        Description = 'Index stable new or changed DCXR paper PDFs every 12 hours in the background while signed in.'
+        Description = 'Index stable new or changed PDFs every 12 hours in the background while signed in.'
         Force = $true
     }
     Register-ScheduledTask @definition | Out-Null

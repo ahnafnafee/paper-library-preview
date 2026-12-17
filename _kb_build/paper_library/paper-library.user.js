@@ -1,7 +1,7 @@
 // ==UserScript==
-// @name         DCXR Paper Library PDF Import
-// @namespace    dcxr-paper-library
-// @version      1.3.0
+// @name         Paper Library PDF Import
+// @namespace    paper-library-preview
+// @version      1.4.0
 // @description  File a PDF you select in the local numbered Papers library.
 // @match        https://*/*
 // @match        http://*/*
@@ -20,7 +20,7 @@
   'use strict';
 
   const library = 'http://127.0.0.1:8879';
-  const pairingKey = 'dcxrPaperLibraryPairing';
+  const pairingKey = 'paperLibraryPairing';
   const maxBytes = 256 * 1024 * 1024;
   const openImport = () => GM_openInTab(library + '/import', {active: true});
   let active = false;
@@ -343,6 +343,6 @@
     });
   });
   GM_registerMenuCommand('Preview PDF in Papers', () => save(true));
-  GM_registerMenuCommand('Save PDF to DCXR Papers', () => save());
-  GM_registerMenuCommand('Open DCXR PDF import', openImport);
+  GM_registerMenuCommand('Save PDF to Papers', () => save());
+  GM_registerMenuCommand('Open PDF import', openImport);
 })();

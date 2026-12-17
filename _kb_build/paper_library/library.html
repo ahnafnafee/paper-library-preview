@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>DCXR Paper Library</title>
+<title>Paper Library Preview</title>
 <script src="/assets/theme.js"></script>
 <link rel="stylesheet" href="/assets/theme.css">
 <style>
@@ -111,7 +111,7 @@ progress::-moz-progress-bar{background:var(--accent);border-radius:100px}
 </style>
 </head>
 <body>
-<header><div class="wrap"><strong>DCXR Research</strong><div class="header-actions">
+<header><div class="wrap"><strong>Paper Library Preview</strong><div class="header-actions">
   <a href="/import">Browser PDF import</a>
   <button type="button" id="theme-toggle" aria-label="Dark mode" aria-pressed="false" title="Switch to dark mode">
     <span class="header-icon theme-moon" aria-hidden="true">&#xe51c;</span>
@@ -210,7 +210,7 @@ const progressDialog = byId('progress')
 const previewImage = byId('preview-image')
 const previewMarks = byId('preview-marks')
 const syntaxHelp = byId('search-syntax')
-const preferenceKey = 'dcxr-paper-library-preferences'
+const preferenceKey = 'paper-library-preferences'
 const preferences = {group: 'all', browse: {field: 'number', order: 'desc'},
   search: {field: 'relevance', order: 'desc'}, syntaxOpen: false}
 try {

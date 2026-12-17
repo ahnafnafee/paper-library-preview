@@ -21,7 +21,7 @@
 # torch = { index = "pytorch-cu130" }
 # torchvision = { index = "pytorch-cu130" }
 # ///
-"""Semantic search over the paper PDFs in DCXR/Papers with google/embeddinggemma-2.
+"""Semantic search over the PDFs in the library folder with google/embeddinggemma-2.
 
 Run from any working directory (uv builds the pinned environment outside OneDrive):
 

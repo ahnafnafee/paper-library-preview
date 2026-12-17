@@ -1,6 +1,14 @@
 (() => {
   'use strict';
-  const key = 'dcxr-paper-library-theme';
+  const key = 'paper-library-theme';
+  // Earlier builds prefixed both settings with the library name.
+  try {
+    for (const setting of [key, 'paper-library-preferences']) {
+      if (localStorage.getItem(setting) !== null) continue;
+      const previous = Object.keys(localStorage).find(name => name.endsWith('-' + setting));
+      if (previous) localStorage.setItem(setting, localStorage.getItem(previous));
+    }
+  } catch {} // Storage may be disabled.
   const system = matchMedia('(prefers-color-scheme: dark)');
   function savedTheme() {
     try { return localStorage.getItem(key); } catch { return null; }

@@ -1,4 +1,4 @@
-"""Local browser and command-line search across DCXR papers and their context."""
+"""Local browser and command-line search across papers and their context."""
 from __future__ import annotations
 
 import argparse
@@ -38,7 +38,7 @@ import search_syntax
 
 STORE = HERE / "index"
 PAIRING_STORE = (Path(os.getenv("LOCALAPPDATA") or Path.home() / ".local/state")
-                 / "DCXR Paper Library" / papers.fingerprint_id({"root": str(ROOT.resolve())}))
+                 / "Paper Library Preview" / papers.fingerprint_id({"root": str(ROOT.resolve())}))
 MANIFEST = STORE / "manifest.json"
 PROGRESS = STORE / "progress.json"
 LOCK = STORE / "update.lock"
