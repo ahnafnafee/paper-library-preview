@@ -23,7 +23,7 @@ from http.client import HTTPConnection, HTTPException
 from html.parser import HTMLParser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import parse_qs, unquote, urlsplit
+from urllib.parse import parse_qs, quote, unquote, urlsplit
 
 import numpy as np
 
@@ -813,7 +813,7 @@ def serve(library, port, open_browser):
                     return
                 self.send_json({"queued": library.request_index()}, 202)
                 return
-            if self.path != "/api/import":
+            if self.path not in {"/api/import", "/api/import/latest"}:
                 self.send_error(404)
                 return
             try:
@@ -821,6 +821,26 @@ def serve(library, port, open_browser):
                 expected = f"Bearer {browser_import.token(PAIRING_STORE)}"
                 if not supplied.isascii() or not hmac.compare_digest(supplied, expected):
                     self.send_json({"error": "Pair Tampermonkey on the Paper Library import page."}, 403)
+                    return
+                if self.path == "/api/import/latest":
+                    if self.headers.get("Origin") != f"http://127.0.0.1:{self.server.server_port}":
+                        self.send_error(403)
+                        return
+                    path = browser_import.latest_download()
+                    with path.open("rb") as stream:
+                        size = os.fstat(stream.fileno()).st_size
+                        if size > browser_import.MAX_BYTES:
+                            raise ValueError("Choose a PDF no larger than 256 MB.")
+                        if stream.read(5) != b"%PDF-":
+                            raise ValueError("The latest PDF is incomplete or unreadable. Choose a file below.")
+                        stream.seek(0)
+                        self.send_response(200)
+                        self.send_header("Content-Type", "application/pdf")
+                        self.send_header("Content-Length", str(size))
+                        self.send_header("X-Paper-Filename", quote(path.name))
+                        self.send_header("Cache-Control", "no-store")
+                        self.end_headers()
+                        shutil.copyfileobj(stream, self.wfile)
                     return
                 if self.headers.get_content_type() != "application/pdf" or self.headers.get("Transfer-Encoding"):
                     raise ValueError("Send the original PDF as application/pdf with a known size.")

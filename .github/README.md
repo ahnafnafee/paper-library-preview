@@ -70,7 +70,7 @@ Choose **Paper text**, **Figures & tables** or **Notes & context** to narrow a s
 3. Hover over a PDF link and select **Preview in Papers**. You can also choose **Preview PDF in Papers** from the Tampermonkey menu.
 4. Review the PDF, optionally enter a title, then click **Save to Papers**.
 
-Already reading a PDF in Firefox? Drag the site icon beside its address onto the import page. You can also drop a downloaded file there.
+Already reading a PDF in Firefox, including a private `blob:` tab? Press **Ctrl+S** and save it to Downloads. Open [Browser PDF import][import], click **Preview latest download**, check the document and choose **Save to Papers**. This works without Tampermonkey. If you saved elsewhere, use the file picker on the paired import page.
 
 <details>
 <summary>Upgrading from an earlier userscript or using the toolbar extension</summary>

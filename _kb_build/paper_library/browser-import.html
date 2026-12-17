@@ -26,6 +26,8 @@ form button{justify-self:start}
 #pairing-status{white-space:pre-line}
 #drop-pdf{padding:18px;border:2px dashed var(--line);border-radius:20px;text-align:center}
 #drop-pdf.over{background:var(--tint);border-color:var(--accent)}
+#drop-pdf button{display:block;margin:12px auto 0}
+#back-import{background:var(--paper);color:var(--accent)}
 button:enabled{cursor:pointer}
 body.viewing main{max-width:none;margin:0;padding:0}
 .viewing main>:not(form):not(#pairing-status):not(#pdf-preview){display:none}
@@ -51,11 +53,14 @@ body.viewing main{max-width:none;margin:0;padding:0}
   </ol>
   <input type="hidden" id="pairing-code" value="{{PAIRING_CODE}}">
   <p id="pairing-status" role="status">Install the script in your Tampermonkey browser to enable pairing.</p>
-  <div id="drop-pdf">Already viewing a PDF? Drag the site icon beside its address here to preview it. You can also drop a PDF file.</div>
+  <div id="drop-pdf">Already viewing a PDF or a <code>blob:</code> address? Press <kbd>Ctrl+S</kbd> in the PDF tab and save to Downloads. You can also drop a PDF file here.
+    <button type="button" id="latest-download">Preview latest download</button>
+  </div>
   <form id="pdf-import-form" method="post">
-    <label>PDF URL <input name="pdfUrl" type="url" inputmode="url"></label>
+    <label>PDF URL <input name="pdfUrl" type="url" inputmode="url" placeholder="https://…"></label>
     <label>Or choose a PDF file <input name="pdfFile" type="file" accept="application/pdf,.pdf"></label>
     <label>Paper title (optional) <input name="pdfTitle" type="text" maxlength="400"></label>
+    <button type="button" id="back-import" hidden>Back</button>
     <button id="import-pdf" type="submit" disabled>Save PDF to Papers</button>
   </form>
   <iframe id="pdf-preview" hidden title="Selected PDF" referrerpolicy="no-referrer"></iframe>

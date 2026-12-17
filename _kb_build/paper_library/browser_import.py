@@ -18,6 +18,39 @@ PDF_NAME = re.compile(r"^(\d+)\.\s+.+\.pdf$", re.IGNORECASE)
 TOKEN_LOCK = threading.Lock()
 
 
+def downloads_folder():
+    if os.name == "nt":
+        import winreg
+        key = r"Software\Microsoft\Windows\CurrentVersion\Explorer\User Shell Folders"
+        try:
+            with winreg.OpenKey(winreg.HKEY_CURRENT_USER, key) as folders:
+                value, _ = winreg.QueryValueEx(folders, "{374DE290-123F-4565-9164-39C4925E467B}")
+                return Path(os.path.expandvars(value))
+        except OSError:
+            pass
+    return Path.home() / "Downloads"
+
+
+def latest_download():
+    folder = downloads_folder()
+    candidates = []
+    if folder.is_dir():
+        for path in folder.iterdir():
+            if path.suffix.lower() != ".pdf" or path.is_symlink() or not path.is_file():
+                continue
+            try:
+                stat = path.stat()
+            except FileNotFoundError:
+                continue
+            candidates.append((max(stat.st_mtime_ns, stat.st_ctime_ns), path))
+    if not candidates:
+        raise ValueError("No PDF found in Downloads. Choose a PDF file below.")
+    path = max(candidates)[1]
+    if path.with_name(path.name + ".part").exists() or path.is_symlink():
+        raise ValueError("Wait for the PDF download to finish and try again.")
+    return path
+
+
 def token(store):
     path = store / "browser-import.token"
     store.mkdir(parents=True, exist_ok=True)
