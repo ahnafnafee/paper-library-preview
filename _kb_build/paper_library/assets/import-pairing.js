@@ -14,18 +14,15 @@
 
   address.addEventListener('input', () => {
     const value = address.value.trim();
-    if (address.validity.customError && status.textContent === address.validationMessage) status.textContent = '';
-    address.setCustomValidity('');
-    if (!/^blob:/i.test(value) || new URL(value).origin === location.origin) return;
-    const message = /^blob:moz-extension:|^blob:chrome-extension:/i.test(value)
-      ? 'Only the extension that created this PDF can read its address. Press Ctrl+S in the PDF tab, then choose Preview latest download.'
-      : 'On the original website, open Tampermonkey → Save PDF from blob URL and paste this address there.';
-    address.setCustomValidity(message);
-    status.textContent = message;
+    if (value.startsWith('blob:')) {
+      status.textContent = /^blob:(moz|chrome)-extension:/i.test(value)
+        ? 'This PDF belongs to a browser extension. If access fails, press Ctrl+S in the PDF tab and choose Preview latest download.'
+        : 'Keep the website that created this PDF open with Tampermonkey enabled. Select Save PDF to Papers to read it.';
+    }
   });
 
   form.elements.pdfFile.addEventListener('change', () => {
-    if (form.elements.pdfFile.files.length && address.validity.customError) {
+    if (form.elements.pdfFile.files.length && address.value.startsWith('blob:')) {
       address.value = '';
       address.dispatchEvent(new Event('input'));
     }

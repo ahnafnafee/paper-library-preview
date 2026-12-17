@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Paper Library PDF Import
 // @namespace    paper-library-preview
-// @version      1.5.0
+// @version      1.6.0
 // @description  File a PDF you select in the local numbered Papers library.
 // @match        https://*/*
 // @match        http://*/*
@@ -10,6 +10,8 @@
 // @grant        GM_getValue
 // @grant        GM_setValue
 // @grant        GM_deleteValue
+// @grant        GM_addValueChangeListener
+// @grant        GM_removeValueChangeListener
 // @grant        GM_registerMenuCommand
 // @grant        GM_openInTab
 // @grant        GM_xmlhttpRequest
@@ -78,7 +80,7 @@
   }
 
   async function readBlob(url) {
-    const response = await fetch(pdfUrl(url)).catch(() => null);
+    const response = await fetch(url).catch(() => null);
     if (!response?.ok) throw new Error('The PDF link expired or is private to another tab. Reopen it on the original website.');
     if (Number(response.headers.get('Content-Length')) > maxBytes) {
       throw new Error('The PDF exceeds the 256 MB import limit.');
@@ -86,6 +88,67 @@
     const pdf = await response.blob();
     if (await pdf.slice(0, 5).text() !== '%PDF-') throw new Error('This blob does not contain a PDF.');
     return {pdf, filename: 'Paper.pdf'};
+  }
+
+  // Exchange only short-lived requests and receipts. PDF bytes stay in the
+  // source tab until the import page selects one responder to upload them.
+  function waitForReply(key, timeout, message) {
+    return new Promise((resolve, reject) => {
+      const listener = GM_addValueChangeListener(key, (_, old, reply) => {
+        if (!reply) return;
+        clearTimeout(timer);
+        GM_removeValueChangeListener(listener);
+        GM_deleteValue(key);
+        resolve(reply);
+      });
+      const timer = setTimeout(() => {
+        GM_removeValueChangeListener(listener);
+        reject(new Error(message));
+      }, timeout);
+    });
+  }
+
+  async function saveBlobAddress(value, title, token) {
+    const url = new URL(value);
+    url.hash = '';
+    if (url.origin === library || !/^https?:\/\//.test(url.origin)) {
+      const item = await readBlob(url.href).catch(() => {
+        throw new Error('Firefox could not read this private or expired blob. Press Ctrl+S in the PDF tab and choose Preview latest download.');
+      });
+      return savePdf(item, title, token);
+    }
+    const id = 'pdf-' + crypto.getRandomValues(new Uint32Array(4)).join('-');
+    const channel = 'blob-request:' + url.origin;
+    const offer = waitForReply(id, 10000, 'No matching tab could read this blob. Keep the source website open with the updated script, or use Preview latest download.');
+    GM_setValue(channel, {id, url: url.href, expires: Date.now() + 10000});
+    try {
+      const {responder} = await offer;
+      const result = waitForReply(id + ':receipt', 130000, 'The source tab did not confirm the save. Check your library.');
+      GM_setValue(responder, {title});
+      const receipt = await result;
+      if (receipt.error) throw new Error(receipt.error);
+      return receipt;
+    } finally {
+      if (GM_getValue(channel, null)?.id === id) GM_deleteValue(channel);
+      GM_deleteValue(id);
+    }
+  }
+
+  async function offerBlob(_, old, request) {
+    if (!request || request.expires < Date.now()) return;
+    const token = GM_getValue(pairingKey, '');
+    if (!token) return;
+    const url = new URL(request.url);
+    if (url.protocol !== 'blob:' || url.origin !== location.origin) return;
+    const item = await readBlob(url.href).catch(() => null);
+    if (!item || Date.now() >= request.expires) return;
+    const responder = request.id + ':' + crypto.getRandomValues(new Uint32Array(4)).join('-');
+    const accepted = waitForReply(responder, 12000, 'Expired').catch(() => null);
+    GM_setValue(request.id, {responder});
+    const selection = await accepted;
+    if (!selection) return;
+    const receipt = await savePdf(item, selection.title, token).catch(error => ({error: error.message}));
+    GM_setValue(request.id + ':receipt', receipt);
   }
 
   async function savePdf({pdf, filename}, title, token) {
@@ -209,6 +272,11 @@
       save.disabled = true;
       status.textContent = 'Reading the PDF…';
       try {
+        if (!preview && /^blob:/i.test(link)) {
+          status.textContent = 'Reading the blob from its source tab…';
+          status.textContent = receiptMessage(await saveBlobAddress(link, title, token));
+          return;
+        }
         const selection = preview || (file ? {pdf: file, filename: file.name} : await downloadPdf(pdfUrl(link)));
         status.textContent = receiptMessage(await savePdf(selection, title, token));
       } catch (error) {
@@ -263,6 +331,7 @@
     return;
   }
 
+  GM_addValueChangeListener('blob-request:' + location.origin, offerBlob);
   if (window.top !== window) return;
 
   function pdfLink(link) {
