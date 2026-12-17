@@ -1,0 +1,40 @@
+# The checkout doubles as a personal library. Only track application files.
+*
+!/.gitignore
+!/.github/
+!/.github/README.md
+!/Open Paper Library.cmd
+!/Paper Index Progress.cmd
+!/Resume Paper Indexing.cmd
+!/Search Papers.cmd
+!/_kb_build/
+!/_kb_build/embed_index/
+!/_kb_build/embed_index/paper_index.py
+!/_kb_build/embed_index/paper_index.py.lock
+!/_kb_build/paper_library/
+!/_kb_build/paper_library/auto-index.ps1
+!/_kb_build/paper_library/auto-index.pyw
+!/_kb_build/paper_library/bibliography.py
+!/_kb_build/paper_library/browser_import.py
+!/_kb_build/paper_library/browser-import.html
+!/_kb_build/paper_library/library.html
+!/_kb_build/paper_library/library.py
+!/_kb_build/paper_library/paper-library.user.js
+!/_kb_build/paper_library/preview_highlights.py
+!/_kb_build/paper_library/search_syntax.py
+!/_kb_build/paper_library/assets/
+!/_kb_build/paper_library/assets/Google-Sans-OFL.txt
+!/_kb_build/paper_library/assets/google-sans.ttf
+!/_kb_build/paper_library/assets/google-sans.woff2
+!/_kb_build/paper_library/assets/header-icons.woff2
+!/_kb_build/paper_library/assets/Material-Symbols-LICENSE.txt
+!/_kb_build/paper_library/assets/import-pairing.js
+!/_kb_build/paper_library/assets/theme.css
+!/_kb_build/paper_library/assets/theme.js
+!/_kb_build/paper_library/browser_extension/
+!/_kb_build/paper_library/browser_extension/background.js
+!/_kb_build/paper_library/browser_extension/manifest.json
+!/_kb_build/paper_library/browser_extension/save.css
+!/_kb_build/paper_library/browser_extension/save.html
+!/_kb_build/paper_library/browser_extension/save.js
+!/_kb_build/paper_library/browser_extension/save.png

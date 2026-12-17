@@ -1,0 +1,348 @@
+// ==UserScript==
+// @name         DCXR Paper Library PDF Import
+// @namespace    dcxr-paper-library
+// @version      1.3.0
+// @description  File a PDF you select in the local numbered Papers library.
+// @match        https://*/*
+// @match        http://*/*
+// @connect      127.0.0.1
+// @connect      *
+// @grant        GM_getValue
+// @grant        GM_setValue
+// @grant        GM_deleteValue
+// @grant        GM_registerMenuCommand
+// @grant        GM_openInTab
+// @grant        GM_xmlhttpRequest
+// @run-at       document-idle
+// ==/UserScript==
+
+(() => {
+  'use strict';
+
+  const library = 'http://127.0.0.1:8879';
+  const pairingKey = 'dcxrPaperLibraryPairing';
+  const maxBytes = 256 * 1024 * 1024;
+  const openImport = () => GM_openInTab(library + '/import', {active: true});
+  let active = false;
+
+  function pdfUrl(value, base) {
+    let url;
+    try {
+      url = new URL(value, base);
+    } catch {
+      throw new Error('Enter the full PDF address.');
+    }
+    if (!['https:', 'http:'].includes(url.protocol) || url.username || url.password) {
+      throw new Error('Use an HTTP or HTTPS PDF address, or choose a PDF file.');
+    }
+    url.hash = '';
+    return url.href;
+  }
+
+  function urlFilename(url) {
+    const name = new URL(url).pathname.split('/').pop() || '';
+    try { return decodeURIComponent(name); } catch { return name; }
+  }
+
+  function downloadPdf(url) {
+    return new Promise((resolve, reject) => {
+      const accessError = () => new Error('The site did not return a PDF. Try its download link, then choose the saved file in Paper Library.');
+      const request = GM_xmlhttpRequest({
+        method: 'GET',
+        url,
+        responseType: 'blob',
+        timeout: 120000,
+        onprogress(event) {
+          if (event.loaded > maxBytes) {
+            reject(new Error('The PDF exceeds the 256 MB import limit.'));
+            request.abort();
+          }
+        },
+        onload({status, response, finalUrl}) {
+          if (status === 200 && typeof response?.slice === 'function') {
+            resolve({pdf: response, filename: urlFilename(finalUrl || url)});
+          } else {
+            reject(accessError());
+          }
+        },
+        onerror: () => reject(accessError()),
+        ontimeout: () => reject(new Error('The PDF download timed out.')),
+        onabort: () => reject(new Error('The PDF download was stopped.')),
+      });
+    });
+  }
+
+  async function savePdf({pdf, filename}, title, token) {
+    if (pdf.size > maxBytes) throw new Error('The PDF exceeds the 256 MB import limit.');
+    if (await pdf.slice(0, 5).text() !== '%PDF-') throw new Error('The selected item is not a PDF.');
+    return new Promise((resolve, reject) => {
+      GM_xmlhttpRequest({
+        method: 'POST',
+        url: library + '/api/import',
+        headers: {
+          Authorization: 'Bearer ' + token,
+          'Content-Type': 'application/pdf',
+          'X-Paper-Title': encodeURIComponent(title),
+          'X-Paper-Filename': encodeURIComponent(filename),
+        },
+        data: pdf,
+        responseType: 'json',
+        anonymous: true,
+        timeout: 120000,
+        onload({status, response}) {
+          if (status === 200 || status === 201) resolve(response);
+          else reject(new Error(response?.error || 'The Paper Library could not file the PDF.'));
+        },
+        onerror: () => reject(new Error('Open the local Paper Library and try again.')),
+        ontimeout: () => reject(new Error('The Paper Library did not respond in time.')),
+        onabort: () => reject(new Error('The PDF transfer was stopped.')),
+      });
+    });
+  }
+
+  function receiptMessage(receipt) {
+    return (receipt.duplicate ? 'Already in Papers\n' : 'Saved in Papers\n') + receipt.file;
+  }
+
+  function openPreview(selection) {
+    const key = 'preview-' + Array.from(crypto.getRandomValues(new Uint32Array(4)),
+      n => n.toString(16).padStart(8, '0')).join('');
+    GM_setValue(key, {...selection, created: Date.now()});
+    GM_openInTab(library + '/import#' + key, {active: true});
+    setTimeout(() => GM_deleteValue(key), 60000);
+  }
+
+  function bindPairing(page) {
+    const pair = page.querySelector('#pair-browser');
+    const code = page.querySelector('#pairing-code');
+    const status = page.querySelector('#pairing-status');
+    const form = page.querySelector('#pdf-import-form');
+    const save = page.querySelector('#import-pdf');
+    if (!pair?.disabled || !code || !status || !form || !save) return;
+    const paired = 'This browser is paired. Drop a PDF here or use Preview in Papers on a PDF link.';
+    const view = page.defaultView;
+    const frame = page.querySelector('#pdf-preview');
+    const drop = page.querySelector('#drop-pdf');
+    let preview;
+    let pending;
+    let busy = false;
+
+    async function showPreview(selection) {
+      if (busy || !frame) return;
+      if (GM_getValue(pairingKey, '') !== code.value) {
+        pending = selection;
+        status.textContent = 'Pair this browser to preview the selected PDF.';
+        return;
+      }
+      busy = true;
+      save.disabled = true;
+      status.textContent = 'Opening PDF…';
+      try {
+        const item = selection.pdf ? selection : await downloadPdf(selection.url);
+        if (item.pdf.size > maxBytes || await item.pdf.slice(0, 5).text() !== '%PDF-') {
+          throw new Error('Choose a PDF up to 256 MB. If the site requires a login, drop the downloaded file here.');
+        }
+        const blob = item.pdf.slice(0, item.pdf.size, 'application/pdf');
+        const src = view.URL.createObjectURL(blob);
+        view.addEventListener('pagehide', event => {
+          if (!event.persisted) view.URL.revokeObjectURL(src);
+        }, {once: true});
+        preview = item;
+        frame.src = src;
+        frame.hidden = false;
+        page.body.classList.add('viewing');
+        form.elements.pdfUrl.disabled = form.elements.pdfFile.disabled = true;
+        form.elements.pdfTitle.value = selection.title || '';
+        form.elements.pdfTitle.placeholder = 'Use the PDF title';
+        save.textContent = 'Save to Papers';
+        status.textContent = item.filename || 'PDF preview';
+      } catch (error) {
+        status.textContent = error.message;
+      } finally {
+        busy = false;
+        save.disabled = false;
+      }
+    }
+    const alreadyPaired = GM_getValue(pairingKey, '') === code.value;
+    status.textContent = alreadyPaired ? paired : 'Tampermonkey detected. Pair this browser to enable PDF import.';
+    pair.addEventListener('click', event => {
+      if (!event.isTrusted || !/^[A-Za-z0-9_-]{43}$/.test(code.value)) return;
+      GM_setValue(pairingKey, code.value);
+      status.textContent = paired;
+      save.disabled = false;
+      if (pending) {
+        showPreview(pending);
+        pending = null;
+      }
+    });
+    form.addEventListener('submit', async event => {
+      event.preventDefault();
+      if (!event.isTrusted || save.disabled) return;
+      const token = GM_getValue(pairingKey, '');
+      if (token !== code.value) {
+        status.textContent = 'Pair this browser before importing.';
+        return;
+      }
+      const link = form.elements.pdfUrl.value.trim();
+      const file = form.elements.pdfFile.files[0];
+      if (!preview && Boolean(link) === Boolean(file)) {
+        status.textContent = 'Enter a PDF URL or choose a PDF file.';
+        return;
+      }
+      const title = form.elements.pdfTitle.value.trim();
+      save.disabled = true;
+      status.textContent = 'Reading the PDF…';
+      try {
+        const selection = preview || (file ? {pdf: file, filename: file.name} : await downloadPdf(pdfUrl(link)));
+        status.textContent = receiptMessage(await savePdf(selection, title, token));
+      } catch (error) {
+        status.textContent = error.message;
+      } finally {
+        save.disabled = false;
+      }
+    });
+    save.disabled = !alreadyPaired;
+    pair.disabled = false;
+    if (!frame || !drop) return;
+    drop.addEventListener('dragover', event => {
+      event.preventDefault();
+      drop.classList.add('over');
+    });
+    drop.addEventListener('dragleave', () => drop.classList.remove('over'));
+    drop.addEventListener('drop', event => {
+      event.preventDefault();
+      drop.classList.remove('over');
+      if (!event.isTrusted || busy) return;
+      const data = event.dataTransfer;
+      const file = data.files[0];
+      if (file) return showPreview({pdf: file, filename: file.name});
+      const value = data.getData('text/uri-list') || data.getData('text/x-moz-url') || data.getData('text/plain');
+      try {
+        const link = value.split(/\r?\n/).find(line => line && !line.startsWith('#'));
+        showPreview({url: pdfUrl(link)});
+      } catch (error) {
+        status.textContent = error.message;
+      }
+    });
+    const key = view.location.hash.slice(1);
+    if (/^preview-[a-f0-9]{32}$/.test(key)) {
+      const selection = GM_getValue(key, null);
+      GM_deleteValue(key);
+      view.history.replaceState(null, '', '/import');
+      if (selection && Date.now() - selection.created < 60000) showPreview(selection);
+      else status.textContent = 'This preview expired. Open the PDF link again.';
+    }
+  }
+
+  if (location.origin === library) {
+    if (location.pathname === '/import' && window.top === window) {
+      bindPairing(document);
+    } else if (location.pathname === '/import/probe' && window.parent === window.top && window.parent !== window) {
+      try {
+        if (window.parent.location.origin === library && window.parent.location.pathname === '/import') {
+          bindPairing(window.parent.document);
+        }
+      } catch {}
+    }
+    return;
+  }
+
+  if (window.top !== window) return;
+
+  function pdfLink(link) {
+    const label = (link.getAttribute('aria-label') || link.textContent || '').replace(/\s+/g, ' ').trim();
+    const download = /^(?:download|view|open)?\s*(?:the )?pdf\b/i.test(label);
+    if (download || link.type === 'application/pdf' || /\.pdf(?:[?#]|$)/i.test(link.href)) {
+      return {label, download};
+    }
+  }
+
+  function pdfLinks() {
+    const articleTitle = (document.querySelector('meta[name="citation_title" i]')?.content ||
+      document.querySelector('main h1, h1')?.textContent || '').trim();
+    const options = new Map();
+    function add(value, label, title = '') {
+      if (!value) return;
+      try {
+        const url = pdfUrl(value, document.baseURI);
+        if (!options.has(url)) options.set(url, {url, label: label || urlFilename(url) || url, title});
+      } catch {}
+    }
+    if (/\.pdf$/i.test(location.pathname)) add(location.href);
+    for (const meta of document.querySelectorAll('meta[name="citation_pdf_url" i], meta[name="eprints.document_url" i]')) {
+      add(meta.content, articleTitle || 'Article PDF', articleTitle);
+    }
+    for (const link of document.querySelectorAll('a[href], link[type="application/pdf"][href]')) {
+      const match = pdfLink(link);
+      if (match) add(link.href, match.label, match.download ? articleTitle : '');
+    }
+    return [...options.values()];
+  }
+
+  async function save(preview = false) {
+    if (active) return;
+    const token = GM_getValue(pairingKey, '');
+    if (!token) {
+      openImport();
+      return;
+    }
+    active = true;
+    try {
+      const links = pdfLinks();
+      let selection = links[0];
+      if (links.length > 1) {
+        const choice = prompt('Choose the PDF to save\n' + links.map((link, i) =>
+          (i + 1) + '. ' + link.label.slice(0, 100)).join('\n'), '1');
+        if (choice === null) return;
+        selection = links[Number(choice) - 1];
+        if (!selection) throw new Error('Choose a number from the PDF list.');
+      } else if (!selection) {
+        openImport();
+        return;
+      }
+      if (preview) return openPreview(selection);
+      const download = await downloadPdf(selection.url);
+      alert(receiptMessage(await savePdf(download, selection.title, token)));
+    } catch (error) {
+      alert(error.message);
+    } finally {
+      active = false;
+    }
+  }
+
+  let hideTimer;
+  let button;
+  function hideSoon() {
+    clearTimeout(hideTimer);
+    hideTimer = setTimeout(() => button?.remove(), 450);
+  }
+  document.addEventListener('mouseover', event => {
+    if (!event.isTrusted) return;
+    const link = event.target.closest?.('a[href]');
+    if (!link || link.contains(event.relatedTarget) || !pdfLink(link)) return;
+    let url;
+    try { url = pdfUrl(link.href); } catch { return; }
+    clearTimeout(hideTimer);
+    button?.remove();
+    button = document.createElement('button');
+    button.type = 'button';
+    button.textContent = 'Preview in Papers';
+    button.style.cssText = 'all:initial;position:fixed;z-index:2147483647;background:#21523c;color:white;font:600 15px/22px "Google Sans",system-ui,sans-serif;padding:9px 16px;border-radius:30px;cursor:pointer;box-shadow:0 2px 8px #0003';
+    document.body.append(button);
+    const rect = link.getBoundingClientRect();
+    button.style.left = Math.max(0, Math.min(rect.left, innerWidth - button.offsetWidth)) + 'px';
+    button.style.top = (rect.bottom + button.offsetHeight + 6 < innerHeight ?
+      rect.bottom + 4 : Math.max(0, rect.top - button.offsetHeight - 4)) + 'px';
+    link.addEventListener('mouseleave', hideSoon, {once: true});
+    button.addEventListener('mouseenter', () => clearTimeout(hideTimer));
+    button.addEventListener('mouseleave', hideSoon);
+    button.addEventListener('click', click => {
+      if (!click.isTrusted) return;
+      button.remove();
+      openPreview({url});
+    });
+  });
+  GM_registerMenuCommand('Preview PDF in Papers', () => save(true));
+  GM_registerMenuCommand('Save PDF to DCXR Papers', () => save());
+  GM_registerMenuCommand('Open DCXR PDF import', openImport);
+})();

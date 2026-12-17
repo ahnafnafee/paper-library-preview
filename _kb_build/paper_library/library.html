@@ -1,0 +1,600 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DCXR Paper Library</title>
+<script src="/assets/theme.js"></script>
+<link rel="stylesheet" href="/assets/theme.css">
+<style>
+@font-face{font-family:"Google Sans";src:url("/assets/google-sans.woff2") format("woff2"),url("/assets/google-sans.ttf") format("truetype");font-style:normal;font-weight:400 700;font-display:swap}
+@font-face{font-family:"Paper Library Icons";src:url("/assets/header-icons.woff2") format("woff2");font-style:normal;font-weight:400;font-display:block}
+:root{--display:"Google Sans","Segoe UI",sans-serif}
+*{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.65 var(--display)}
+a{color:var(--accent);text-underline-offset:.18em}
+button,input,select{font:inherit}
+button{cursor:pointer}
+button:disabled{cursor:wait;opacity:.7}
+:focus-visible{outline:3px solid var(--focus);outline-offset:4px}
+header{background:var(--paper)}
+.wrap{max-width:1350px;margin:auto;padding-inline:clamp(20px,5vw,72px)}
+header .wrap{display:flex;align-items:center;justify-content:space-between;gap:20px;min-height:72px}
+header strong{font:650 1.2rem/1.2 var(--display)}
+header button{display:grid;place-items:center;width:44px;height:44px;padding:0;border:0;background:var(--container);color:var(--accent);border-radius:50%}
+#index-button{width:auto;padding-inline:17px;border-radius:100px;font-size:.78rem;font-weight:bold}
+.header-icon{font:24px/1 "Paper Library Icons";font-synthesis:none}
+.theme-sun,[data-theme=dark] .theme-moon{display:none}
+[data-theme=dark] .theme-sun{display:block}
+#theme-toggle[aria-pressed=true]{background:var(--accent);color:var(--on-accent)}
+.header-actions{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:8px 16px}
+.header-actions a{font-size:.78rem;font-weight:bold}
+.intro{margin:4px 0 32px;background:var(--tint);border-radius:40px 40px 40px 14px;padding:clamp(24px,5.2vw,64px)}
+h1{font:700 clamp(3rem,7vw,6.2rem)/.96 var(--display);letter-spacing:-.055em;margin:0 0 15px}
+h2{font:650 1.85rem/1.18 var(--display);letter-spacing:-.025em;margin:0}
+p{margin:0}
+.intro p,#counts,#message,.meta{color:var(--muted)}
+form{display:flex;gap:8px;margin-top:26px;max-width:925px}
+#search{max-width:none}
+.search-field{display:flex;position:relative;flex:1;min-width:0}
+.search-field::before{content:"";position:absolute;pointer-events:none;left:23px;top:22px;width:12px;height:12px;border:2px solid var(--muted);border-radius:50%}
+.search-field::after{content:"";position:absolute;pointer-events:none;left:34px;top:35px;width:8px;height:2px;background:var(--muted);transform:rotate(45deg)}
+input{flex:1;min-width:0;min-height:62px;padding:12px 20px 12px 52px;border:1px solid transparent;background:var(--paper);color:var(--ink);border-radius:100px}
+.primary{border:0;border-radius:100px;background:var(--accent);color:var(--on-accent);padding:9px clamp(16px,3vw,30px);min-height:46px;font-weight:bold}
+.controls{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px 20px;margin-top:17px}
+.search-syntax{margin-top:10px;font-size:.84rem;color:var(--muted)}
+.search-syntax summary{cursor:pointer;width:fit-content;color:var(--accent)}
+.search-syntax p{margin:.4rem 0}
+.filters{display:flex;flex-wrap:wrap;gap:4px}
+.filters button{background:var(--filter);color:var(--accent);border:0;border-radius:8px;padding:5px 13px;min-height:42px;font-size:.78rem}
+.filters button:first-child{border-radius:22px 8px 8px 22px}
+.filters button:last-child{border-radius:8px 22px 22px 8px}
+.filters [aria-pressed=true]{background:var(--accent);color:var(--on-accent);border-radius:22px!important;font-weight:bold}
+button{transition:background-color 160ms,color 160ms,border-radius 260ms cubic-bezier(.22,1.3,.35,1),transform 160ms}
+button:active{transform:scale(.97)}
+button:hover{filter:brightness(.95)}
+#counts,.meta,#message{font-size:.77rem}
+.stage{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(280px,1fr);gap:clamp(18px,4vw,50px);align-items:start;padding-bottom:60px}
+.stage.solo{grid-template-columns:1fr}
+.section-head{display:flex;flex-wrap:wrap;align-items:baseline;gap:8px 18px;padding:0 0 14px}
+.list-tools,.sort-tools,.pager{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.list-tools{justify-content:space-between;margin-bottom:12px}
+.sort-tools label,.pager output{font-size:.82rem;color:var(--muted)}
+.sort-tools select,.pager select,.pager button{min-height:40px;border:1px solid var(--line);border-radius:12px;padding:4px 12px;background:var(--surface);color:var(--ink);font-size:.82rem}
+.pager button:disabled{cursor:default}
+.pager-bottom{justify-content:flex-end;margin-top:14px}
+ol{padding:0;margin:0;list-style:none}
+ol li{background:var(--container);margin-bottom:3px;padding:14px 20px 15px;border-radius:6px}
+ol li:first-child{border-radius:26px 26px 6px 6px}
+ol li:last-child{border-radius:6px 6px 26px 26px}
+ol li:only-child,ol li[data-selected=true]{border-radius:26px;background:var(--tint)}
+ol li.has-thumbnail{display:grid;grid-template-columns:76px minmax(0,1fr);gap:18px;align-items:center}
+.thumbnail{display:grid;place-items:center;width:76px;height:96px;border-radius:12px;background:var(--thumbnail);overflow:hidden}
+.thumbnail img{display:block;width:100%;height:100%;object-fit:contain}
+.citation{font-size:.79rem;color:var(--muted);line-height:1.5}
+.entry-title{font:650 1.16rem/1.38 var(--display);display:block;margin-block:3px 4px;text-decoration:none}
+.entry-title:hover{text-decoration:underline}
+.excerpt{font-size:.87rem;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.preview-link{border:0;background:var(--paper);padding:4px 13px;min-height:34px;border-radius:100px;color:var(--accent);font-size:.77rem;margin-top:7px}
+.preview-panel{position:sticky;top:18px;background:var(--tint);border:1px solid var(--line);border-radius:30px;overflow:hidden}
+.preview-head{padding:18px 20px}
+.preview-title{font-weight:bold;font-size:.9rem;line-height:1.4}
+.preview-panel img{display:block;width:100%;max-height:64vh;object-fit:contain;background:var(--preview)}
+.preview-panel img[hidden]{display:none}
+.preview-panel a{font-size:.78rem}
+.preview-image-wrap{position:relative}
+.preview-marks{position:absolute;pointer-events:none;mix-blend-mode:multiply}
+.preview-mark{position:absolute;border-radius:2px;background:#74d8c3a6}
+.preview-mark[data-kind=exact]{background:#ffd54ed9}
+.preview-legend{display:flex;flex-wrap:wrap;gap:6px 12px;margin-top:8px;color:var(--muted);font-size:.76rem}
+.preview-legend span{display:inline-flex;align-items:center;gap:5px}
+.preview-legend span::before{content:"";width:10px;height:10px;border-radius:3px;background:#74d8c3}
+.preview-legend span[data-kind=exact]::before{background:#ffd54e}
+.preview-highlight-status{margin-top:6px}
+.preview-empty{padding:15px 0;font-size:.84rem;color:var(--muted)}
+dialog{width:min(600px,calc(100vw - 32px));border:0;border-radius:32px;background:var(--container);color:var(--ink);padding:28px}
+dialog::backdrop{background:var(--scrim)}
+dialog p{margin-top:12px}
+dialog ul{max-height:40vh;overflow:auto;font-size:.85rem;overflow-wrap:anywhere}
+dialog form{margin-top:16px}
+.secondary{border:1px solid var(--line);border-radius:100px;background:var(--surface);color:var(--accent);padding:9px 19px;font-weight:bold;min-height:46px}
+progress{width:100%;height:12px;appearance:none;border:0;border-radius:100px;margin-top:12px;background:var(--tint);color:var(--accent)}
+progress::-webkit-progress-bar{background:var(--tint);border-radius:100px}
+progress::-webkit-progress-value{background:var(--accent);border-radius:100px}
+progress::-moz-progress-bar{background:var(--accent);border-radius:100px}
+.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+[hidden]{display:none!important}
+@media(max-width:760px){.stage{grid-template-columns:1fr}.preview-panel{position:static}.preview-panel img{max-height:75vh}.intro{border-radius:30px 30px 30px 12px}.search-field::before{left:15px}.search-field::after{left:26px}input{padding-left:40px}.filters button{min-height:44px}}
+@media(max-width:420px){form{flex-wrap:wrap}.search-field{flex-basis:100%}.primary{min-height:44px}#search .primary{margin-inline-start:auto}}
+@media(max-width:520px){ol li.has-thumbnail{grid-template-columns:55px minmax(0,1fr);gap:12px;padding-inline:12px}.thumbnail{width:55px;height:73px;border-radius:8px}}
+@media(prefers-reduced-motion:reduce){button{transition:none}button:active{transform:none}}
+</style>
+</head>
+<body>
+<header><div class="wrap"><strong>DCXR Research</strong><div class="header-actions">
+  <a href="/import">Browser PDF import</a>
+  <button type="button" id="theme-toggle" aria-label="Dark mode" aria-pressed="false" title="Switch to dark mode">
+    <span class="header-icon theme-moon" aria-hidden="true">&#xe51c;</span>
+    <span class="header-icon theme-sun" aria-hidden="true">&#xe518;</span>
+  </button>
+  <button type="button" id="index-button" aria-haspopup="dialog" aria-controls="progress">Index progress</button>
+</div></div></header>
+<main class="wrap">
+  <section class="intro">
+    <h1>Paper Library</h1>
+    <p>Search papers, figures, tables, and reading notes with EmbeddingGemma 2.</p>
+    <form id="search">
+      <label class="sr-only" for="query">Search by topic or question</label>
+      <div class="search-field"><input id="query" name="q" type="search" placeholder="How does exercise intensity affect flow?" maxlength="1000" required></div>
+      <button class="primary" id="search-button">Search</button>
+    </form>
+    <div class="controls">
+      <div class="filters" role="group" aria-label="Result type">
+        <button type="button" data-group="all" aria-pressed="true">All</button>
+        <button type="button" data-group="text" aria-pressed="false">Paper text</button>
+        <button type="button" data-group="visual" aria-pressed="false">Figures &amp; tables</button>
+        <button type="button" data-group="context" aria-pressed="false">Notes &amp; context</button>
+      </div>
+      <div id="counts"></div>
+    </div>
+    <details class="search-syntax" id="search-syntax"><summary>Search syntax</summary>
+      <p>Use <code>"heart rate"</code> for an exact phrase, <code>&amp;</code> to require both terms, or <code>||</code> to allow either term.</p>
+      <p><code>("heart rate" || HRV) &amp; cycling</code> matches either phrase together with cycling on the same PDF page or in the same note.</p>
+    </details>
+    <p id="search-readiness" class="meta" role="status" hidden></p>
+  </section>
+  <div class="stage solo" id="stage">
+    <section aria-labelledby="result-title">
+      <div class="section-head"><h2 id="result-title" tabindex="-1">Browse library</h2><p id="message" role="status">Loading index…</p></div>
+      <div class="list-tools">
+        <div class="sort-tools">
+          <label for="sort-field">Sort by</label>
+          <select id="sort-field">
+            <option id="relevance-option" value="relevance" hidden>Relevance</option>
+            <option value="number" selected>Paper number</option>
+            <option value="title">Title</option>
+            <option value="author">First author</option>
+            <option value="year">Publication year</option>
+            <option value="venue">Venue</option>
+          </select>
+          <select id="sort-order" aria-label="Sort direction">
+            <option value="asc">Ascending</option>
+            <option value="desc" selected>Descending</option>
+          </select>
+        </div>
+        <nav class="pager" aria-label="Result pages" hidden>
+          <button type="button" data-page-step="-1">Previous</button>
+          <select id="page-select" aria-label="Go to page"></select>
+          <button type="button" data-page-step="1">Next</button>
+        </nav>
+      </div>
+      <ol id="results"></ol>
+      <nav class="pager pager-bottom" aria-label="Result pages at end of list" hidden>
+        <button type="button" data-page-step="-1">Previous</button>
+        <output id="page-position"></output>
+        <button type="button" data-page-step="1">Next</button>
+      </nav>
+    </section>
+    <aside class="preview-panel" id="preview" hidden aria-labelledby="preview-title">
+      <div class="preview-head">
+        <div class="meta" id="preview-meta"></div><h2 id="preview-title" class="preview-title"></h2><a id="preview-link" target="_blank" rel="noopener">Open source</a>
+        <div id="preview-legend" class="preview-legend" hidden><span data-kind="exact" hidden>Exact matches</span><span data-kind="related" hidden>Related passages</span></div>
+        <p id="preview-highlight-status" class="preview-highlight-status meta" role="status" hidden></p>
+      </div>
+      <div class="preview-image-wrap">
+        <img id="preview-image" alt="">
+        <div class="preview-marks" id="preview-marks" aria-hidden="true"></div>
+      </div>
+    </aside>
+  </div>
+</main>
+<dialog id="progress" aria-labelledby="progress-title">
+  <h2 id="progress-title">Index progress</h2>
+  <p id="progress-state" role="status"></p>
+  <progress id="progress-bar" aria-label="Sources indexed" hidden></progress>
+  <p class="meta" id="progress-file"></p>
+  <p class="meta" id="progress-date"></p>
+  <ul id="progress-errors" hidden></ul>
+  <form method="dialog"><button type="button" id="index-now" class="primary">Index now</button><button class="secondary">Close</button></form>
+</dialog>
+<script>
+const byId = id => document.getElementById(id)
+const query = byId('query')
+const results = byId('results')
+const filters = [...document.querySelectorAll('[data-group]')]
+const sortField = byId('sort-field')
+const sortOrder = byId('sort-order')
+const pageSelect = byId('page-select')
+const pageButtons = [...document.querySelectorAll('[data-page-step]')]
+const progressDialog = byId('progress')
+const previewImage = byId('preview-image')
+const previewMarks = byId('preview-marks')
+const syntaxHelp = byId('search-syntax')
+const preferenceKey = 'dcxr-paper-library-preferences'
+const preferences = {group: 'all', browse: {field: 'number', order: 'desc'},
+  search: {field: 'relevance', order: 'desc'}, syntaxOpen: false}
+try {
+  const saved = JSON.parse(localStorage.getItem(preferenceKey)) || {}
+  if (filters.some(button => button.dataset.group === saved.group)) preferences.group = saved.group
+  for (const mode of ['browse', 'search']) {
+    const sort = saved[mode]
+    const allowed = [...sortField.options].some(option => option.value === sort?.field)
+    if (allowed && (mode === 'search' || sort.field !== 'relevance') && ['asc', 'desc'].includes(sort.order)) {
+      preferences[mode] = {field: sort.field, order: sort.field === 'relevance' ? 'desc' : sort.order}
+    }
+  }
+  preferences.syntaxOpen = saved.syntaxOpen === true
+} catch {}
+let group = preferences.group, submitted = '', page = 1, pages = 1, currentRequest = 0
+let revision, pending = false, statusPending = false, refreshTimer
+let searchState = 'starting', readinessTimer
+let highlightRequest, marks = []
+let startingIndex = false
+const url = (path, fields) => path + '?' + new URLSearchParams(fields)
+function source(hit) {
+  return url('/source', {file: hit.file}) + (hit.page ? '#page=' + hit.page : '')
+}
+function element(tag, text, className) {
+  const node = document.createElement(tag)
+  if (text) node.textContent = text
+  if (className) node.className = className
+  return node
+}
+function citationText(paper) {
+  return [paper.author, paper.year, paper.venue].filter(Boolean).join(' · ')
+}
+async function api(path, signal) {
+  const response = await fetch(path, {signal})
+  const data = await response.json()
+  if (!response.ok) throw new Error(data.error || 'The library could not read the index.')
+  return data
+}
+function positionHighlights() {
+  if (!previewImage.naturalWidth || !previewImage.clientWidth || !marks.length) return
+  const factor = Math.min(previewImage.clientWidth / previewImage.naturalWidth,
+    previewImage.clientHeight / previewImage.naturalHeight)
+  const width = previewImage.naturalWidth * factor
+  const height = previewImage.naturalHeight * factor
+  Object.assign(previewMarks.style, {
+    left: (previewImage.clientWidth - width) / 2 + 'px',
+    top: (previewImage.clientHeight - height) / 2 + 'px',
+    width: width + 'px',
+    height: height + 'px',
+  })
+}
+function clearHighlights() {
+  highlightRequest?.abort()
+  highlightRequest = undefined
+  marks = []
+  previewMarks.replaceChildren()
+  byId('preview-legend').hidden = true
+  byId('preview-highlight-status').hidden = true
+}
+function renderHighlights(highlights) {
+  marks = highlights
+  previewMarks.replaceChildren(...marks.map(mark => {
+    const node = element('span', '', 'preview-mark')
+    node.dataset.kind = mark.kind
+    Object.assign(node.style, {left: mark.x * 100 + '%', top: mark.y * 100 + '%',
+      width: mark.width * 100 + '%', height: mark.height * 100 + '%'})
+    return node
+  }))
+  const legend = byId('preview-legend')
+  for (const label of legend.children) label.hidden = !marks.some(mark => mark.kind === label.dataset.kind)
+  legend.hidden = !marks.length
+  positionHighlights()
+}
+async function showHighlights(hit, queryText) {
+  const request = new AbortController()
+  highlightRequest = request
+  const message = byId('preview-highlight-status')
+  message.textContent = 'Finding related text…'
+  message.hidden = false
+  try {
+    const params = {file: hit.file, page: hit.page, q: queryText, kind: hit.kind}
+    let data = await api(url('/api/highlights', {...params, stage: 'native'}), request.signal)
+    if (highlightRequest !== request) return
+    if (data.needs_ocr) {
+      renderHighlights(data.marks)
+      message.textContent = 'Reading text in the page image…'
+      message.hidden = Boolean(marks.length)
+      data = await api(url('/api/highlights', params), request.signal)
+      if (highlightRequest !== request) return
+    }
+    renderHighlights(data.marks)
+    message.hidden = Boolean(marks.length)
+    if (!marks.length) message.textContent = 'No matching text found on this page.'
+  } catch {
+    if (highlightRequest === request && !marks.length) message.textContent = 'Highlights are unavailable for this page.'
+  }
+}
+previewImage.addEventListener('load', positionHighlights)
+new ResizeObserver(positionHighlights).observe(previewImage)
+function closePreview() {
+  clearHighlights()
+  byId('preview').hidden = true
+  byId('stage').classList.add('solo')
+  byId('preview-image').removeAttribute('src')
+}
+function preview(hit, row, queryText) {
+  clearHighlights()
+  for (const item of results.children) delete item.dataset.selected
+  row.dataset.selected = 'true'
+  byId('preview').hidden = false
+  byId('stage').classList.remove('solo')
+  byId('preview-meta').textContent = hit.page ? 'PDF page ' + hit.page : 'Image'
+  byId('preview-title').textContent = hit.title
+  byId('preview-link').href = source(hit)
+  const image = byId('preview-image')
+  image.alt = hit.page ? 'Preview of PDF page ' + hit.page : hit.title
+  image.src = hit.page ? url('/preview', {file: hit.file, page: hit.page}) : source(hit)
+  if (hit.page && queryText) showHighlights(hit, queryText)
+  if (matchMedia('(max-width: 760px)').matches) byId('preview').scrollIntoView({block:'start'})
+}
+function render(rows, matches, queryText = '') {
+  closePreview()
+  results.replaceChildren()
+  const fragment = document.createDocumentFragment()
+  for (const hit of rows) {
+    const row = element('li')
+    row.dataset.file = hit.file
+    const body = element('div')
+    if (hit.type === 'pdf') {
+      row.classList.add('has-thumbnail')
+      const thumbnail = element('span', '', 'thumbnail')
+      thumbnail.setAttribute('aria-hidden', 'true')
+      const image = element('img')
+      image.alt = ''
+      image.loading = 'lazy'
+      image.decoding = 'async'
+      image.src = url('/thumbnail', {file: hit.file, v: hit.revision})
+      image.addEventListener('error', () => { image.hidden = true })
+      thumbnail.append(image)
+      row.append(thumbnail)
+    }
+    const label = hit.label || {pdf: 'Paper', context: 'Note', image: 'Image'}[hit.type]
+    const location = [label, hit.number ? 'No. ' + hit.number : '', hit.page ? 'PDF page ' + hit.page : '',
+      hit.pending ? 'Waiting to index' : ''].filter(Boolean)
+    body.append(element('div', location.join(' · '), 'meta'))
+    const title = element('a', hit.title, 'entry-title')
+    title.href = source(hit)
+    title.target = '_blank'
+    title.rel = 'noopener'
+    body.append(title)
+    const citation = element('p', citationText(hit), 'citation')
+    citation.hidden = !citation.textContent
+    body.append(citation)
+    if (hit.text) body.append(element('p', hit.text, 'excerpt'))
+    if (matches && (hit.page || hit.type === 'image')) {
+      const button = element('button', 'Preview ' + (hit.page ? 'page' : 'image'), 'preview-link')
+      button.type = 'button'
+      button.addEventListener('click', () => preview(hit, row, queryText))
+      body.append(button)
+    }
+    row.append(body)
+    fragment.append(row)
+  }
+  results.append(fragment)
+}
+function updatePager() {
+  for (const pager of document.querySelectorAll('.pager')) pager.hidden = pages < 2
+  if (pageSelect.options.length !== pages) {
+    pageSelect.replaceChildren(...Array.from({length: pages}, (_, i) => {
+      const option = element('option', 'Page ' + (i + 1) + ' of ' + pages)
+      option.value = String(i + 1)
+      return option
+    }))
+  }
+  pageSelect.value = String(page)
+  pageSelect.disabled = pending
+  byId('page-position').textContent = 'Page ' + page + ' of ' + pages
+  for (const button of pageButtons) {
+    const target = page + Number(button.dataset.pageStep)
+    button.disabled = pending || target < 1 || target > pages
+  }
+}
+function savePreferences() {
+  try { localStorage.setItem(preferenceKey, JSON.stringify(preferences)) } catch {}
+}
+function applySort(mode) {
+  const sort = preferences[mode]
+  byId('relevance-option').hidden = mode === 'browse'
+  sortField.value = sort.field
+  sortOrder.value = sort.order
+  sortOrder.disabled = sort.field === 'relevance'
+}
+function saveSort() {
+  if (sortField.value === 'relevance') sortOrder.value = 'desc'
+  sortOrder.disabled = sortField.value === 'relevance'
+  preferences[submitted ? 'search' : 'browse'] = {field: sortField.value, order: sortOrder.value}
+  savePreferences()
+}
+function selectGroup() {
+  for (const filter of filters) filter.setAttribute('aria-pressed', String(filter.dataset.group === group))
+}
+function submit(text) {
+  if (Boolean(submitted) !== Boolean(text)) {
+    applySort(text ? 'search' : 'browse')
+  }
+  submitted = text
+  page = 1
+  loadPage()
+}
+function updateSearchReadiness(state) {
+  searchState = state
+  const info = byId('search-readiness')
+  const warming = state === 'starting' || state === 'loading'
+  info.textContent = warming ? 'Loading the search model in the background…'
+    : state === 'unavailable' ? 'Search could not start in the background. Submit a query to retry.' : ''
+  info.hidden = !info.textContent
+  if (state === 'ready' && byId('message').textContent === 'Waiting for the search model…') {
+    byId('message').textContent = 'Searching…'
+  }
+  clearTimeout(readinessTimer)
+  if (warming && !document.hidden) {
+    readinessTimer = setTimeout(async () => {
+      try {
+        updateSearchReadiness((await api('/api/search-readiness')).state)
+      } catch {
+        updateSearchReadiness(state)
+      }
+    }, 1500)
+  }
+}
+async function loadPage(scrollToResults = false, background = false) {
+  const request = ++currentRequest
+  const matches = Boolean(submitted)
+  const fields = {group, page, sort: sortField.value, order: sortOrder.value}
+  if (matches) fields.q = submitted
+  byId('result-title').textContent = matches ? 'Search results' : 'Browse library'
+  if (!background) {
+    byId('message').textContent = matches && page === 1
+      ? (['starting', 'loading'].includes(searchState) ? 'Waiting for the search model…' : 'Searching…')
+      : 'Loading page…'
+  }
+  pending = true
+  results.setAttribute('aria-busy', 'true')
+  updatePager()
+  try {
+    const data = await api(url(matches ? '/api/search' : '/api/catalog', fields))
+    if (request !== currentRequest) return
+    revision = data.revision
+    page = data.page
+    pages = data.pages
+    render(data.rows, matches, fields.q)
+    const first = (page - 1) * data.page_size + 1
+    byId('message').textContent = data.total
+      ? first + '–' + (first + data.rows.length - 1) + ' of ' + data.total + (matches ? ' matches' : ' sources')
+      : (!matches && group === 'visual' ? 'Enter a query to find figures and tables inside PDFs.' : 'No results in this filter.')
+    if (scrollToResults) {
+      const heading = byId('result-title')
+      if (heading.getBoundingClientRect().top < 0) {
+        heading.scrollIntoView({block: 'start'})
+        heading.focus({preventScroll: true})
+      }
+    }
+  } catch (error) {
+    if (request !== currentRequest) return
+    if (!background) {
+      pages = 1
+      render([], matches)
+      byId('message').textContent = error.message
+    }
+  } finally {
+    if (request === currentRequest) {
+      pending = false
+      results.setAttribute('aria-busy', 'false')
+      updatePager()
+    }
+  }
+}
+byId('search').addEventListener('submit', event => {
+  event.preventDefault()
+  submit(query.value.trim())
+})
+query.addEventListener('search', () => {
+  if (!query.value && submitted) submit('')
+})
+filters.forEach(button => button.addEventListener('click', () => {
+  if (group === button.dataset.group) return
+  group = button.dataset.group
+  preferences.group = group
+  savePreferences()
+  selectGroup()
+  page = 1
+  loadPage()
+}))
+sortField.addEventListener('change', () => {
+  saveSort()
+  page = 1
+  loadPage()
+})
+sortOrder.addEventListener('change', () => {
+  saveSort()
+  page = 1
+  loadPage()
+})
+pageSelect.addEventListener('change', () => {
+  page = Number(pageSelect.value)
+  loadPage(true)
+})
+pageButtons.forEach(button => button.addEventListener('click', () => {
+  page += Number(button.dataset.pageStep)
+  loadPage(true)
+}))
+async function refresh() {
+  if (statusPending || document.hidden) return
+  statusPending = true
+  try {
+    const data = await api('/api/status?summary=1')
+    if (data.search_readiness) updateSearchReadiness(data.search_readiness)
+    const progress = data.progress
+    const latest = submitted ? data.search_revision : data.revision
+    if (!pending && revision && latest && latest !== revision) loadPage(false, true)
+    const counts = data.counts
+    byId('counts').textContent = [counts.pdf ? counts.pdf + ' papers' : '', counts.context ? counts.context + ' context sources' : '',
+      counts.image ? counts.image + ' standalone images' : ''].filter(Boolean).join(' · ')
+    const processing = progress.state === 'Indexing' || ['queued', 'checking'].includes(data.index_activity)
+    byId('index-now').disabled = startingIndex || processing
+    const checking = processing && progress.state !== 'Indexing'
+    const waiting = data.pending_pdfs ? ' · ' + data.pending_pdfs + ' PDF' + (data.pending_pdfs === 1 ? '' : 's') + ' waiting' : ''
+    byId('progress-state').textContent = checking ? 'Checking for new files…' + waiting
+      : progress.state + (progress.total ? ' · ' + progress.done + ' of ' + progress.total + ' sources' : '') + waiting
+    const bar = byId('progress-bar')
+    bar.hidden = !progress.total
+    if (progress.total) {
+      bar.max = progress.total
+      bar.value = progress.done
+    }
+    byId('progress-file').textContent = progress.message || progress.file || ''
+    byId('progress-date').textContent = data.updated ? 'Context index updated ' + new Date(data.updated).toLocaleString() :
+      'Run “Resume Paper Indexing.cmd” to build the context index.'
+    const errors = Object.entries(data.errors)
+    byId('progress-errors').replaceChildren(...errors.map(([file, problem]) => element('li', file + ' · ' + problem)))
+    byId('progress-errors').hidden = !errors.length
+  } catch (error) {
+    byId('progress-state').textContent = error.message
+  } finally {
+    statusPending = false
+  }
+}
+function scheduleRefresh() {
+  clearInterval(refreshTimer)
+  refreshTimer = setInterval(refresh, 3000)
+}
+byId('index-button').addEventListener('click', () => {
+  progressDialog.showModal()
+  scheduleRefresh()
+  refresh()
+})
+byId('index-now').addEventListener('click', async () => {
+  startingIndex = true
+  byId('index-now').disabled = true
+  byId('progress-state').textContent = 'Starting indexing…'
+  try {
+    const response = await fetch('/api/index', {method: 'POST'})
+    const result = await response.json()
+    if (!response.ok) throw new Error(result.error)
+    startingIndex = false
+    refresh()
+  } catch (error) {
+    startingIndex = false
+    byId('index-now').disabled = false
+    byId('progress-state').textContent = error.message
+  }
+})
+progressDialog.addEventListener('close', scheduleRefresh)
+document.addEventListener('visibilitychange', refresh)
+applySort('browse')
+selectGroup()
+syntaxHelp.open = preferences.syntaxOpen
+syntaxHelp.addEventListener('toggle', () => {
+  preferences.syntaxOpen = syntaxHelp.open
+  savePreferences()
+})
+loadPage()
+refresh()
+scheduleRefresh()
+</script>
+</body>
+</html>

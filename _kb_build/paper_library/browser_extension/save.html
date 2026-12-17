@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Save to Papers</title>
+  <link rel="stylesheet" href="save.css">
+  <script src="save.js" defer></script>
+</head>
+<body>
+  <main>
+    <h1>Save to Papers</h1>
+    <p id="source">Opening the selected tab…</p>
+    <form>
+      <label for="title">Paper title <small>(optional)</small></label>
+      <input id="title" type="text" maxlength="240" placeholder="Use the title from the PDF">
+      <p class="actions">
+        <button id="save" type="submit" disabled>Save PDF from tab</button>
+        <button id="choose" type="button">Choose a PDF file</button>
+        <input id="file" type="file" accept="application/pdf,.pdf" hidden>
+      </p>
+    </form>
+    <p id="status" role="status" aria-live="polite"></p>
+    <a href="http://127.0.0.1:8879/" target="_blank" rel="noreferrer">Open Paper Library</a>
+  </main>
+</body>
+</html>

@@ -1,0 +1,115 @@
+"""Receive a PDF from a paired browser and file it in the numbered library."""
+from __future__ import annotations
+
+import hashlib
+import os
+import re
+import secrets
+import tempfile
+import threading
+import unicodedata
+from pathlib import Path
+
+import paper_index as papers
+
+PORT = 8879
+MAX_BYTES = 256 * 1024 * 1024
+PDF_NAME = re.compile(r"^(\d+)\.\s+.+\.pdf$", re.IGNORECASE)
+TOKEN_LOCK = threading.Lock()
+
+
+def token(store):
+    path = store / "browser-import.token"
+    store.mkdir(parents=True, exist_ok=True)
+    with TOKEN_LOCK:
+        if not path.exists():
+            papers.atomic_write(path, secrets.token_urlsafe(32).encode("ascii"))
+        value = path.read_text(encoding="ascii").strip()
+    if not re.fullmatch(r"[A-Za-z0-9_-]{43}", value):
+        raise OSError("The browser pairing code could not be read.")
+    return value
+
+
+def filename(root, number, title):
+    title = unicodedata.normalize("NFC", title)
+    title = re.sub(r"[\x00-\x1f\x7f]", " ", title)
+    title = re.sub(r'\s*[:/\\|<>]+\s*', " - ", title)
+    title = re.sub(r'["?*]', "", title)
+    title = " ".join(title.split()).strip(" .-")
+    if not title:
+        raise ValueError("The article page did not provide a usable title.")
+    prefix, suffix = f"{number}. ", ".pdf"
+    path_overhead = len(str(root / (prefix + suffix)).encode("utf-16-le")) // 2
+    budget = min(245 - path_overhead, 255 - len(prefix) - len(suffix))
+    if budget < 16:
+        raise ValueError("The Papers folder path is too long to file this PDF.")
+    title = title.encode("utf-16-le")[:budget * 2].decode("utf-16-le", errors="ignore").rstrip(" .-")
+    return prefix + title + suffix
+
+
+def receive(root, store, stream, size, title, original_name=""):
+    if not 5 <= size <= MAX_BYTES:
+        raise ValueError("Send a PDF no larger than 256 MB.")
+    if title:
+        filename(root, 1, title)
+    inbox = root / "_incoming"
+    inbox.mkdir(exist_ok=True)
+    temporary = None
+    try:
+        digest = hashlib.sha256()
+        with tempfile.NamedTemporaryFile(dir=inbox, prefix="browser-", suffix=".part", delete=False) as staging:
+            temporary = Path(staging.name)
+            first = stream.read(5)
+            if first != b"%PDF-":
+                raise ValueError("The selected content is not a PDF.")
+            staging.write(first)
+            digest.update(first)
+            remaining = size - len(first)
+            while remaining:
+                chunk = stream.read(min(remaining, 1024 * 1024))
+                if not chunk:
+                    raise ValueError("The PDF transfer ended early.")
+                staging.write(chunk)
+                digest.update(chunk)
+                remaining -= len(chunk)
+        try:
+            with papers.open_pdf(temporary) as document:
+                if not document.is_pdf or not len(document):
+                    raise ValueError("The downloaded PDF has no pages.")
+                metadata_title = (document.metadata or {}).get("title") or ""
+        except (RuntimeError, ValueError) as exc:
+            raise ValueError("The downloaded PDF could not be opened.") from exc
+
+        if not title:
+            original_name = re.split(r"[/\\]", original_name)[-1]
+            fallback = re.sub(r"^\d+\.\s+", "", original_name)
+            fallback = re.sub(r"\.pdf$", "", fallback, flags=re.I)
+            choices = (metadata_title, fallback, "Paper")
+            title = next(value for value in choices
+                         if any(character.isalnum() for character in value)
+                         and not re.match(r"^(untitled|microsoft word|adobe acrobat)\b", value.strip(), re.I))
+
+        with papers.UpdateLock(store / "browser-import.lock"):
+            last_number = 0
+            for path in root.iterdir():
+                match = PDF_NAME.fullmatch(path.name)
+                if not match or not path.is_file():
+                    continue
+                last_number = max(last_number, int(match[1]))
+                if path.stat().st_size == size and papers.sha256_file(path) == digest.hexdigest():
+                    return {"file": path.name, "duplicate": True}
+            while True:
+                last_number += 1
+                target = root / filename(root, last_number, title)
+                try:
+                    if os.name == "nt":
+                        temporary.rename(target)
+                    else:
+                        os.link(temporary, target)
+                    return {"file": target.name, "duplicate": False}
+                except FileExistsError:
+                    # A file may have arrived since enumeration. Never replace an existing PDF.
+                    continue
+    finally:
+        if temporary is not None:
+            temporary.unlink(missing_ok=True)

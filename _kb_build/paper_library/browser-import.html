@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Browser PDF import · DCXR Paper Library</title>
+<script src="/assets/theme.js"></script>
+<script src="/assets/import-pairing.js" defer></script>
+<link rel="stylesheet" href="/assets/theme.css">
+<style>
+@font-face{font-family:"Google Sans";src:url("/assets/google-sans.woff2") format("woff2"),url("/assets/google-sans.ttf") format("truetype");font-weight:400 700;font-display:swap}
+*{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--ink);font:17px/1.65 "Google Sans","Segoe UI",sans-serif}
+main{max-width:760px;margin:4rem auto;padding:0 24px}
+h1{font-size:clamp(2rem,7vw,3.75rem);line-height:1.05;margin:22px 0 12px}
+ol{background:var(--container);border-radius:26px;padding:20px 28px 20px 50px}
+li+li{margin-top:12px}
+a{color:var(--accent);text-underline-offset:.18em}
+button{background:var(--accent);color:var(--on-accent);border:0;border-radius:100px;padding:10px 20px;min-height:44px;font:inherit;font-weight:650}
+button:disabled{opacity:.55}
+:focus-visible{outline:3px solid var(--focus);outline-offset:4px}
+form{display:grid;gap:12px;padding:20px 24px;background:var(--container);border-radius:26px;margin-top:24px}
+form label{display:grid;gap:4px;font-weight:600}
+form input{min-width:0;width:100%;font:inherit;color:var(--ink);background:var(--paper);border:1px solid var(--line);border-radius:12px;padding:8px 12px}
+form button{justify-self:start}
+#pairing-status{white-space:pre-line}
+#drop-pdf{padding:18px;border:2px dashed var(--line);border-radius:20px;text-align:center}
+#drop-pdf.over{background:var(--tint);border-color:var(--accent)}
+button:enabled{cursor:pointer}
+body.viewing main{max-width:none;margin:0;padding:0}
+.viewing main>:not(form):not(#pairing-status):not(#pdf-preview){display:none}
+.viewing form{display:flex;flex-wrap:wrap;align-items:flex-end;margin:0;border-radius:0;padding:10px 18px}
+.viewing form input,.viewing form button{height:48px}
+@media(max-width:440px){.viewing form button{width:100%}}
+.viewing form label:not(:last-of-type){display:none}
+.viewing form label:last-of-type{flex:1;min-width:180px;font-size:14px}
+.viewing #pairing-status{margin:6px 18px;overflow-wrap:anywhere}
+#pdf-preview{border:0;width:100%;flex:1;min-height:280px;background:var(--surface)}
+.viewing main{display:flex;flex-direction:column;height:100dvh}
+</style>
+</head>
+<body>
+<main>
+  <a href="/">Paper Library</a>
+  <h1>Browser PDF import</h1>
+  <p>File a PDF you choose from any site in the numbered Papers folder.</p>
+  <ol>
+    <li><a id="install-userscript" href="/import/paper-library.user.js" target="_blank" rel="noopener">Install or update the Tampermonkey script</a>, then return here to pair.</li>
+    <li><button type="button" id="pair-browser" disabled>Pair this browser</button></li>
+    <li>Hover over a PDF link and select <strong>Preview in Papers</strong>. Choose <strong>Save to Papers</strong> in the preview tab.</li>
+  </ol>
+  <input type="hidden" id="pairing-code" value="{{PAIRING_CODE}}">
+  <p id="pairing-status" role="status">Install the script in your Tampermonkey browser to enable pairing.</p>
+  <div id="drop-pdf">Already viewing a PDF? Drag the site icon beside its address here to preview it. You can also drop a PDF file.</div>
+  <form id="pdf-import-form" method="post">
+    <label>PDF URL <input name="pdfUrl" type="url" inputmode="url"></label>
+    <label>Or choose a PDF file <input name="pdfFile" type="file" accept="application/pdf,.pdf"></label>
+    <label>Paper title (optional) <input name="pdfTitle" type="text" maxlength="400"></label>
+    <button id="import-pdf" type="submit" disabled>Save PDF to Papers</button>
+  </form>
+  <iframe id="pdf-preview" hidden title="Selected PDF" referrerpolicy="no-referrer"></iframe>
+  <p>Keep the Paper Library running while you import. New PDFs are picked up by automatic indexing.</p>
+</main>
+</body>
+</html>
