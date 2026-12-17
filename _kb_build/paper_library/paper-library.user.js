@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Paper Library PDF Import
 // @namespace    paper-library-preview
-// @version      1.7.0
+// @version      1.7.1
 // @description  File a PDF you select in the local numbered Papers library.
 // @match        https://*/*
 // @match        http://*/*
@@ -470,7 +470,15 @@
       if (!click.isTrusted) return;
       button.remove();
       if (url.startsWith('blob:')) save(false, {url, title: ''});
-      else openPreview({url});
+      else {
+        const title = document.querySelector('meta[name="citation_title" i]')?.content.trim();
+        const articlePdf = title && [...document.querySelectorAll('meta[name="citation_pdf_url" i]')]
+          .some(meta => {
+            try { return pdfUrl(meta.content, document.baseURI) === url; }
+            catch { return false; }
+          });
+        openPreview({url, title: articlePdf ? title : ''});
+      }
     });
   });
   GM_registerMenuCommand('Preview PDF in Papers', () => save(true));

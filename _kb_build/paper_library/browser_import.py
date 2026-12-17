@@ -92,6 +92,34 @@ def usable_title(candidate):
     return value
 
 
+def first_page_title(document):
+    """Try a prominent, multiword heading when the PDF has no usable name."""
+    page = document[0]
+    try:
+        blocks = page.get_text("dict", flags=0)["blocks"]
+    except (RuntimeError, ValueError):
+        return ""
+    headings = []
+    for block in blocks:
+        if block["bbox"][1] > page.cropbox.height * .55:
+            continue
+        lines = []
+        for line in block.get("lines", []):
+            spans = [s for s in line["spans"] if s["text"].strip()]
+            if spans:
+                lines.append((max(s["size"] for s in spans),
+                              "".join(s["text"] for s in line["spans"]).strip()))
+        if not lines:
+            continue
+        size = max(font for font, _ in lines)
+        if size < 14:
+            continue
+        text = usable_title(" ".join(t for font, t in lines if font >= size * .95))
+        if 3 <= len(text.split()) <= 60 and len(text) >= 18 and not re.search(r"@|https?://", text, re.I):
+            headings.append((size, text))
+    return max(headings, key=lambda item: item[0], default=(0, ""))[1]
+
+
 def suggested_title(document, original_name):
     fallback = re.split(r"[/\\]", original_name)[-1]
     fallback = re.sub(r"^\d+\.\s+", "", fallback)
@@ -105,7 +133,7 @@ def suggested_title(document, original_name):
         value = usable_title(candidate)
         if value:
             return value
-    return ""
+    return first_page_title(document)
 
 
 def receive(root, store, stream, size, title, original_name="", *, preview=False, expected_hash=""):
