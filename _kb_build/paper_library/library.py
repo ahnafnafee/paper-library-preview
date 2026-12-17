@@ -23,8 +23,9 @@ from http.client import HTTPConnection, HTTPException
 from html.parser import HTMLParser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import parse_qs, quote, unquote, urlsplit
+from urllib.parse import parse_qs, quote, unquote, urlencode, urlsplit
 
+from markdown_it import MarkdownIt
 import numpy as np
 
 HERE = Path(__file__).resolve().parent
@@ -34,6 +35,7 @@ import paper_index as papers
 import bibliography
 import browser_import
 import preview_highlights
+from reading_copies import ReadingCopies
 import search_syntax
 
 STORE = HERE / "index"
@@ -57,6 +59,64 @@ TEXT_SUFFIXES = {".md", ".txt", ".srt", ".vtt"}
 GROUPS = {"text": "Text", "ocr": "OCR text", "visual": "Figure / table", "scan": "Scanned page", "context": "Context"}
 GRAPH = ".understand-anything/knowledge-graph.json"
 CATALOG = "_kb_build/master_papers.md"
+WIKI_LINK = re.compile(r"\[\[([\w.-]+)(?:\|([^\]\n]+))?\]\]")
+
+
+def wiki_link(state, silent):
+    match = WIKI_LINK.match(state.src, state.pos, state.posMax)
+    if not match:
+        return False
+    if not silent:
+        slug, label = match.groups()
+        target = f"wiki/{slug}.md"
+        linked = target in state.env["files"] and not state.linkLevel
+        if linked:
+            state.push("link_open", "a", 1).attrSet("href", "/source?" + urlencode({"file": target}))
+        state.push("text", "", 0).content = label or slug
+        if linked:
+            state.push("link_close", "a", -1)
+    state.pos = match.end()
+    return True
+
+
+MARKDOWN = MarkdownIt("commonmark", {"html": False}).enable("table")
+MARKDOWN.inline.ruler.before("link", "wiki_link", wiki_link)
+
+
+def context_page(path, rel, record, files, raw=False):
+    text = context_text(path)
+    title = html.escape(record["title"])
+    heading = f"<h1>{title}</h1>"
+    body = f"<pre class='source'>{html.escape(text)}</pre>"
+    switch = ""
+    if path.suffix.lower() == ".md":
+        fields = {"file": rel} if raw else {"file": rel, "view": "markdown"}
+        label = "Read formatted note" if raw else "View Markdown source"
+        switch = f'<a href="/source?{html.escape(urlencode(fields))}">{label}</a>'
+        if not raw:
+            text = bibliography.FRONT_MATTER.sub("", text, count=1).lstrip("\n")
+            env = {"files": files}
+            tokens = MARKDOWN.parse(text, env)
+            if tokens and tokens[0].type == "heading_open" and tokens[0].tag == "h1":
+                heading = ""
+            body = MARKDOWN.renderer.render(tokens, MARKDOWN.options, env)
+    return f'''<!doctype html><html lang="en"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>{title}</title>
+<script src="/assets/theme.js"></script><link rel="stylesheet" href="/assets/theme.css">
+<style>
+body{{font:16px/1.7 Verdana,sans-serif;max-width:72ch;margin:2rem auto;padding:0 1rem;
+background:var(--paper);color:var(--ink);overflow-wrap:anywhere}}
+nav{{display:flex;flex-wrap:wrap;gap:.5rem 1.25rem;font-size:.875rem;border-bottom:1px solid var(--line);padding-bottom:.75rem}}
+a{{color:var(--accent);text-underline-offset:.15em}}
+h1,h2,h3,h4,h5,h6{{line-height:1.3;margin:1.5em 0 .5em}}
+p,ul,ol,blockquote,pre,table{{margin:0 0 1em}}
+blockquote{{border-inline-start:3px solid var(--line);padding-inline-start:1rem}}
+img{{max-width:100%;height:auto}}
+table{{display:block;overflow-x:auto;border-collapse:collapse}}
+th,td{{border:1px solid var(--line);padding:.35rem .65rem;text-align:start}}
+pre{{overflow:auto;background:var(--container);padding:1rem}} pre.source{{white-space:pre-wrap}}
+</style><body><nav aria-label="Reading options"><a href="/">Paper Library</a>{switch}</nav>
+<main><article>{heading}{body}</article></main></body></html>'''.encode()
 
 
 def read_json(path, default):
@@ -486,9 +546,15 @@ def build_catalogue(live=None):
                 browse_files[rel] = {"type": "pdf", "sha": papers.fingerprint_id({"file": rel, "stamp": stamp}),
                                      "stamp": stamp, "pages": None, "number": number, "title": title, "pending": True}
     documents = with_citations(list_documents(browse_files), citations.get("papers", {}))
+    notes = {source: note for source, note, _ in bibliography.wiki_sources(ROOT) if note in browse_files}
+    for doc in documents:
+        if doc["type"] == "pdf":
+            note = next((notes[rel] for rel in (doc["file"], *doc["aliases"]) if rel in notes), None)
+            if note:
+                doc["note"] = note
     signature = (base.get("fingerprint_id"),
                  tuple((rel, record["sha"], record.get("key")) for rel, record in candidates.items()))
-    search_revision = papers.fingerprint_id({"index": signature, "citations": file_stamp(CITATIONS)})
+    search_revision = papers.fingerprint_id({"index": signature, "citations": file_stamp(CITATIONS), "notes": notes})
     revision = papers.fingerprint_id({"search": search_revision, "pending": pending})
     return Catalogue(base, overlay, candidates, browse_files, documents, {row["file"]: row for row in documents},
                      citations.get("updated"), revision, search_revision, signature, pending)
@@ -531,6 +597,7 @@ def page_records(rows, params, revision, default_sort):
 class Library:
     def __init__(self, device):
         self.model = Model(device)
+        self.reading = ReadingCopies(ROOT)
         self.signature = None
         self.lock = threading.Lock()
         self.catalogue_lock = threading.Lock()
@@ -588,6 +655,7 @@ class Library:
             self.index_requested.wait(LIVE_SCAN_SECONDS)
 
     def request_index(self):
+        self.reading.retry()
         with self.index_job_lock:
             if self.index_running or self.index_requested.is_set():
                 return False
@@ -774,6 +842,7 @@ def refresh_citations_background():
 
 def serve(library, port, open_browser):
     instance = papers.fingerprint_id({"root": str(ROOT.resolve())})
+    reading = library.reading
 
     class Handler(BaseHTTPRequestHandler):
         def send_bytes(self, content, mime, code=200, cache="no-store"):
@@ -926,7 +995,7 @@ def serve(library, port, open_browser):
                     self.send_json(page_records(rows, {"order": "desc", **params}, catalogue.search_revision, "relevance"))
                 else:
                     self.send_json(library.search(query, group, PAGE_SIZE, catalogue))
-            elif route in {"/source", "/preview", "/thumbnail", "/api/highlights"}:
+            elif route in {"/source", "/preview", "/thumbnail", "/api/highlights", "/reading-copy"}:
                 rel = params.get("file")
                 candidates = library.catalogue().browse_files
                 if rel not in candidates:
@@ -943,7 +1012,29 @@ def serve(library, port, open_browser):
                     self.send_error(404)
                     return
                 source_type = record["type"]
-                if route == "/api/highlights":
+                if route == "/reading-copy":
+                    if source_type != "pdf":
+                        self.send_error(404)
+                        return
+                    sha = source_hash(rel, *stamp) if record.get("pending") else record["sha"]
+                    copy = reading.find(sha)
+                    if copy is not None:
+                        self.send_file(copy, "application/pdf", f"{path.stem}.reading.pdf")
+                        return
+                    failed = reading.request(rel, sha)
+                    title = html.escape(record["title"])
+                    original = html.escape("/source?" + urlencode({"file": rel}))
+                    refresh = '' if failed else '<meta http-equiv="refresh" content="8">'
+                    message = ("The conversion failed. The library will retry in the background. Reload to check again."
+                               if failed else "Your reading copy is being prepared. This tab will open it when it is ready.")
+                    self.send_bytes(f'''<!doctype html><html lang="en"><meta charset="utf-8">{refresh}
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>ADHD Mode</title>
+<script src="/assets/theme.js"></script><link rel="stylesheet" href="/assets/theme.css">
+<body style="font:16px/1.65 Verdana,sans-serif;max-width:68ch;margin:2rem auto;padding:0 1rem;
+background:var(--paper);color:var(--ink)"><main><h1>{title}</h1><p>{message}</p>
+<a style="color:var(--accent)" href="{original}">Open original PDF</a></main></body></html>'''.encode(),
+                                    "text/html; charset=utf-8")
+                elif route == "/api/highlights":
                     query = params.get("q", "").strip()
                     if source_type != "pdf" or not 1 <= len(query) <= 1000:
                         raise ValueError("Choose a PDF page and enter a search of 1–1,000 characters.")
@@ -957,25 +1048,25 @@ def serve(library, port, open_browser):
                     cache = "private, max-age=604800, immutable" if thumbnail and params.get("v") == record["sha"][:12] else "no-store"
                     self.send_bytes(content, "image/png", cache=cache)
                 elif source_type == "context":
-                    body = html.escape(context_text(path))
-                    title = html.escape(candidates[rel]["title"])
-                    self.send_bytes(f'<!doctype html><meta charset="utf-8"><title>{title}</title>'
-                                    f'<script src="/assets/theme.js"></script><link rel="stylesheet" href="/assets/theme.css">'
-                                    f'<style>body{{font:16px/1.65 Verdana,sans-serif;max-width:75ch;margin:2rem auto;'
-                                    f'padding:0 1rem;background:var(--paper);color:var(--ink)}}'
-                                    f'pre{{font:inherit;white-space:pre-wrap}}</style><h1>{title}</h1><pre>{body}</pre>'.encode(),
+                    self.send_bytes(context_page(path, rel, record, candidates, raw=params.get("view") == "markdown"),
                                     "text/html; charset=utf-8")
                 else:
                     mime = mimetypes.guess_type(path.name)[0] or "application/octet-stream"
-                    with path.open("rb") as stream:
-                        self.send_response(200)
-                        self.send_header("Content-Type", mime)
-                        self.send_header("X-Content-Type-Options", "nosniff")
-                        self.send_header("Content-Length", str(os.fstat(stream.fileno()).st_size))
-                        self.end_headers()
-                        shutil.copyfileobj(stream, self.wfile)
+                    self.send_file(path, mime)
             else:
                 self.send_error(404)
+
+        def send_file(self, path, mime, filename=None):
+            with path.open("rb") as stream:
+                self.send_response(200)
+                self.send_header("Content-Type", mime)
+                self.send_header("X-Content-Type-Options", "nosniff")
+                if filename:
+                    self.send_header("Content-Disposition", "inline; filename*=UTF-8''" + quote(filename))
+                    self.send_header("Cache-Control", "no-store")
+                self.send_header("Content-Length", str(os.fstat(stream.fileno()).st_size))
+                self.end_headers()
+                shutil.copyfileobj(stream, self.wfile)
 
     try:
         server = ThreadingHTTPServer(("127.0.0.1", port), Handler)
@@ -998,6 +1089,8 @@ def serve(library, port, open_browser):
         stop = threading.Event()
         threading.Thread(target=library.warm_search, name="paper-search-warmup", daemon=True).start()
         threading.Thread(target=library.watch_pdfs, args=(stop,), name="live-paper-index", daemon=True).start()
+        threading.Thread(target=reading.watch, args=(pdf_stamps, source_hash, LIVE_SETTLE_SECONDS, stop),
+                         name="reading-copy-conversion", daemon=True).start()
         threading.Thread(target=refresh_citations_background, daemon=True).start()
         url = f"http://127.0.0.1:{server.server_port}/"
         print(f"Paper Library is open at {url}", flush=True)
@@ -1034,8 +1127,10 @@ def main(argv=None):
     if args.command == "update":
         index_context(args.device)
         refresh_citations_background()
+        ReadingCopies(ROOT).watch(pdf_stamps, source_hash, LIVE_SETTLE_SECONDS)
     elif args.command == "sync":
         sync_new_pdfs(args.device)
+        ReadingCopies(ROOT).watch(pdf_stamps, source_hash, COPY_SETTLE_SECONDS)
     elif args.command == "metadata":
         print(f"Citations checked for {refresh_citations(args.refresh, args.missing)} PDF files.")
     elif args.command == "status":

@@ -84,6 +84,9 @@ ol li.has-thumbnail{display:grid;grid-template-columns:76px minmax(0,1fr);gap:18
 .entry-title:hover{text-decoration:underline}
 .excerpt{font-size:.87rem;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .preview-link{border:0;background:var(--paper);padding:4px 13px;min-height:34px;border-radius:100px;color:var(--accent);font-size:.77rem;margin-top:7px}
+.row-actions{display:flex;flex-wrap:wrap;gap:0 8px}
+.row-actions a{display:inline-flex;align-items:center;text-decoration:none}
+.row-actions a:hover{text-decoration:underline}
 .preview-panel{position:sticky;top:18px;background:var(--tint);border:1px solid var(--line);border-radius:30px;overflow:hidden}
 .preview-head{padding:18px 20px}
 .preview-title{font-weight:bold;font-size:.9rem;line-height:1.4}
@@ -487,12 +490,24 @@ function render(rows, matches, queryText = '') {
     citation.hidden = !citation.textContent
     body.append(citation)
     if (hit.text) body.append(element('p', hit.text, 'excerpt'))
+    const actions = element('div', '', 'row-actions')
+    function addReadingLink(label, href) {
+      const link = element('a', label, 'preview-link')
+      link.href = href
+      link.target = '_blank'
+      link.rel = 'noopener'
+      actions.append(link)
+    }
     if (matches && (hit.page || hit.type === 'image')) {
       const button = element('button', 'Preview ' + (hit.page ? 'page' : 'image'), 'preview-link')
       button.type = 'button'
       button.addEventListener('click', () => preview(hit, row, queryText))
-      body.append(button)
+      actions.append(button)
     }
+    if (hit.type === 'pdf') addReadingLink('ADHD Mode', url('/reading-copy', {file: hit.file}))
+    if (hit.note) addReadingLink('Read note', url('/source', {file: hit.note}))
+    if (hit.type === 'context' && /\.md$/i.test(hit.file)) addReadingLink('Markdown preview', source(hit))
+    if (actions.childElementCount) body.append(actions)
     row.append(body)
     fragment.append(row)
   }

@@ -48,6 +48,8 @@ Put your PDFs in the repository root. Add notes, images or subtitle files alongs
 | :-- | :-- |
 | **Semantic search** | Find related passages and visual results even when the wording differs. |
 | **Page previews** | Read a highlighted page alongside the results and open the source PDF. |
+| **ADHD Mode** | Open a Verdana reading copy from a paper card. |
+| **Markdown preview** | Read formatted notes with a source toggle. |
 | **Library browser** | Scan thumbnails and citations, then sort by paper number, title, author, year or venue. |
 | **PDF import** | Preview a paper before saving it with a numbered, Windows-compatible filename. Duplicate files are detected by content. |
 | **Incremental indexing** | Pick up new and changed PDFs while browsing or on a 12-hour Windows schedule. |
@@ -62,6 +64,14 @@ Put your PDFs in the repository root. Add notes, images or subtitle files alongs
 | `exercise \|\| exergame` | Match either term. |
 
 Choose **Paper text**, **Figures & tables** or **Notes & context** to narrow a search. The browser remembers your sorting preferences and theme.
+
+## Reading copies
+
+Click **ADHD Mode** on a paper card for a single-column Verdana reading copy. The paper title opens the original PDF. Click **Read note** on papers with a linked note, or **Markdown preview** on a Markdown result. The note reader has a **View Markdown source** toggle.
+
+The library reuses matching PDFs in `Reading Copies` by source SHA-256. Live indexing, **Index now**, the manual indexing launcher, and scheduled indexing generate missing copies in `Reading Copies/_generated` after PDFs settle. A reading tab refreshes while its copy is being prepared. The converter preserves original page crops where reflow is unreliable.
+
+Install the [papers-to-markdown reading prerequisites](https://github.com/ahnafnafee/papers-to-markdown/blob/main/docs/reading-guide.md). The library looks for its checkout at `%USERPROFILE%\Documents\GitHub\papers-to-markdown`. Set `PAPER_LIBRARY_CONVERTER` to your checkout directory if you use another location. Restart the library to pick up the setting.
 
 ## PDF import
 

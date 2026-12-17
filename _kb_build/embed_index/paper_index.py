@@ -8,6 +8,7 @@
 #     "pymupdf==1.28.2",
 #     "pillow==12.3.0",
 #     "numpy==2.5.3",
+#     "markdown-it-py==4.2.0",
 #     "rapidocr-onnxruntime==1.4.4",
 #     "onnxruntime==1.30.0",
 # ]

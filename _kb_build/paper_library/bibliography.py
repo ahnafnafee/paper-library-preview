@@ -21,6 +21,7 @@ DOI = re.compile(r"10\.\d{4,9}/[-._;()/:A-Z0-9]+", re.I)
 YEAR = re.compile(r"\b(?:19|20)\d{2}\b")
 VENUE = re.compile(r"conference|symposium|workshop|transactions|proceedings|\bjournal\b|\bTVCG\b|^Proc\.", re.I)
 FRONT = re.compile(r"^(title|authors|year|venue|source_pdf):\s*(.+)$", re.M)
+FRONT_MATTER = re.compile(r"\A---[ \t]*\n(.*?)^---[ \t]*$(?:\n|\Z)", re.M | re.S)
 ARXIV = re.compile(r"\barXiv:(\d{2})\d{2}\.\d{4,5}", re.I)
 ARXIV_IDENTIFIER = re.compile(r"\barXiv:(\d{4}\.\d{4,5})", re.I)
 COLLECTION = Path("Reading Copies/Library 2026-10-20/conversion-details.json")
@@ -66,22 +67,29 @@ def first_author(value):
     return first + (" et al." if multiple else "")
 
 
-def wiki_records(root):
-    records = {}
+def wiki_sources(root):
+    root = root.resolve()
     for path in sorted((root / "wiki").glob("*.md")):
         if path.name.casefold() in {"agents.md", "skill.md"}:
             continue
-        text = path.read_text(encoding="utf-8-sig", errors="replace")
-        if not text.startswith("---"):
+        try:
+            header = FRONT_MATTER.match(path.read_text(encoding="utf-8-sig", errors="replace"))
+        except OSError:
             continue
-        header = text.split("---", 2)[1]
-        fields = {key: value.strip().strip("\"'") for key, value in FRONT.findall(header)}
+        if not header:
+            continue
+        fields = {key: value.strip().strip("\"'") for key, value in FRONT.findall(header[1])}
         if "source_pdf" not in fields:
             continue
         source = (path.parent / fields["source_pdf"]).resolve()
-        if not source.is_relative_to(root.resolve()):
+        if not source.is_relative_to(root):
             continue
-        rel = source.relative_to(root.resolve()).as_posix()
+        yield source.relative_to(root).as_posix(), path.relative_to(root).as_posix(), fields
+
+
+def wiki_records(root):
+    records = {}
+    for rel, _, fields in wiki_sources(root):
         records[rel] = {"title": fields.get("title"), "author": first_author(fields.get("authors")),
                         "year": year(fields.get("year")), "venue": fields.get("venue"), "origin": "Wiki"}
     return records
