@@ -81,6 +81,17 @@ def filename(root, number, title):
     return prefix + title + suffix
 
 
+def usable_title(candidate):
+    value = " ".join((candidate or "").split())
+    if not any(character.isalnum() for character in value):
+        return ""
+    if re.match(r"^(untitled|microsoft word|adobe acrobat)\b", value, re.I):
+        return ""
+    if re.fullmatch(r"(pdf|download|full[ _-]?text|document|paper|(?:download|view|open|article) pdf)(?:\.pdf)*", value, re.I):
+        return ""
+    return value
+
+
 def suggested_title(document, original_name):
     fallback = re.split(r"[/\\]", original_name)[-1]
     fallback = re.sub(r"^\d+\.\s+", "", fallback)
@@ -91,22 +102,16 @@ def suggested_title(document, original_name):
     except (RuntimeError, ValueError):
         xmp = {}
     for candidate in (info_title, xmp.get("title"), fallback):
-        value = " ".join((candidate or "").split())
-        if not any(character.isalnum() for character in value):
-            continue
-        if re.match(r"^(untitled|microsoft word|adobe acrobat)\b", value, re.I):
-            continue
-        if re.fullmatch(r"(pdf|download|fulltext|document|paper)(\.pdf)?", value, re.I):
-            continue
-        return value
-    return "Paper"
+        value = usable_title(candidate)
+        if value:
+            return value
+    return ""
 
 
-def receive(root, store, stream, size, title, original_name=""):
+def receive(root, store, stream, size, title, original_name="", *, preview=False, expected_hash=""):
     if not 5 <= size <= MAX_BYTES:
         raise ValueError("Send a PDF no larger than 256 MB.")
-    if title:
-        filename(root, 1, title)
+    title = usable_title(title)
     inbox = root / "_incoming"
     inbox.mkdir(exist_ok=True)
     temporary = None
@@ -127,15 +132,21 @@ def receive(root, store, stream, size, title, original_name=""):
                 staging.write(chunk)
                 digest.update(chunk)
                 remaining -= len(chunk)
+        if expected_hash and expected_hash != digest.hexdigest():
+            raise ValueError("The PDF changed. Preview details again before saving.")
         try:
             with papers.open_pdf(temporary) as document:
                 if not document.is_pdf or not len(document):
                     raise ValueError("The downloaded PDF has no pages.")
+                pages = len(document)
                 if not title:
                     title = suggested_title(document, original_name)
         except (RuntimeError, ValueError) as exc:
             raise ValueError("The downloaded PDF could not be opened.") from exc
 
+        if preview:
+            citation = bibliography.lookup(inbox, temporary.name, title, {}) if title else {}
+            details = {"citation": citation, "pages": pages, "sha256": digest.hexdigest()}
         with papers.UpdateLock(store / "browser-import.lock"):
             last_number = 0
             for path in root.iterdir():
@@ -144,7 +155,17 @@ def receive(root, store, stream, size, title, original_name=""):
                     continue
                 last_number = max(last_number, int(match[1]))
                 if path.stat().st_size == size and papers.sha256_file(path) == digest.hexdigest():
+                    if preview:
+                        cached = bibliography.read(store / "citations.json", {}).get("papers", {}).get(path.name)
+                        if cached:
+                            details["citation"] = cached
+                        return details | {"file": path.name, "duplicate": True}
                     return {"file": path.name, "duplicate": True}
+            if preview:
+                name = filename(root, last_number + 1, title) if title else None
+                return details | {"file": name, "duplicate": False}
+            if not title:
+                raise ValueError("Could not identify the paper title. Enter the paper title and save again.")
             while True:
                 last_number += 1
                 target = root / filename(root, last_number, title)

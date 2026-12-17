@@ -813,7 +813,7 @@ def serve(library, port, open_browser):
                     return
                 self.send_json({"queued": library.request_index()}, 202)
                 return
-            if self.path not in {"/api/import", "/api/import/latest"}:
+            if self.path not in {"/api/import", "/api/import/latest", "/api/import/preview"}:
                 self.send_error(404)
                 return
             try:
@@ -847,8 +847,13 @@ def serve(library, port, open_browser):
                 title = unquote(self.headers.get("X-Paper-Title", ""), errors="strict")
                 original_name = unquote(self.headers.get("X-Paper-Filename", ""), errors="strict")
                 self.connection.settimeout(60)
+                preview = self.path == "/api/import/preview"
                 receipt = browser_import.receive(ROOT, STORE, self.rfile, int(self.headers.get("Content-Length", "")),
-                                                 title, original_name)
+                                                 title, original_name, preview=preview,
+                                                 expected_hash=self.headers.get("X-Paper-Hash", ""))
+                if preview:
+                    self.send_json(receipt)
+                    return
                 if not receipt["duplicate"]:
                     with library.catalogue_lock:
                         library.live_checked = float("-inf")

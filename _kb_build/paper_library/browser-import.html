@@ -27,7 +27,13 @@ form button{justify-self:start}
 #drop-pdf{padding:18px;border:2px dashed var(--line);border-radius:20px;text-align:center}
 #drop-pdf.over{background:var(--tint);border-color:var(--accent)}
 #drop-pdf button{display:block;margin:12px auto 0}
-#back-import{background:var(--paper);color:var(--accent)}
+#back-import,#preview-details{background:var(--paper);color:var(--accent)}
+.import-actions{display:flex;gap:10px;flex-wrap:wrap}
+#details{background:var(--paper);padding:14px 18px;border-radius:18px;overflow-wrap:anywhere;width:100%;max-height:36vh;overflow:auto}
+#details dl{display:grid;grid-template-columns:auto 1fr;gap:4px 16px;margin:0;font-size:15px}
+#details dt{color:var(--muted)}
+#details dd{margin:0;min-width:0}
+#details dd:first-of-type{font-weight:650}
 button:enabled{cursor:pointer}
 body.viewing main{max-width:none;margin:0;padding:0}
 .viewing main>:not(form):not(#pairing-status):not(#pdf-preview){display:none}
@@ -60,8 +66,12 @@ body.viewing main{max-width:none;margin:0;padding:0}
     <label>PDF URL <input name="pdfUrl" type="url" inputmode="url" placeholder="https://… or blob:https://…"></label>
     <label>Or choose a PDF file <input name="pdfFile" type="file" accept="application/pdf,.pdf"></label>
     <label>Paper title (optional) <input name="pdfTitle" type="text" maxlength="400"></label>
-    <button type="button" id="back-import" hidden>Back</button>
-    <button id="import-pdf" type="submit" disabled>Save PDF to Papers</button>
+    <div class="import-actions">
+      <button type="button" id="back-import" hidden>Back</button>
+      <button type="button" id="preview-details">Preview details</button>
+      <button id="import-pdf" type="submit" disabled>Save PDF to Papers</button>
+    </div>
+    <section id="details" aria-live="polite" hidden></section>
   </form>
   <iframe id="pdf-preview" hidden title="Selected PDF" referrerpolicy="no-referrer"></iframe>
   <p>Keep the Paper Library running while you import. New PDFs are picked up by automatic indexing.</p>

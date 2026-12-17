@@ -68,7 +68,7 @@ Choose **Paper text**, **Figures & tables** or **Notes & context** to narrow a s
 1. Keep the library running and open [Browser PDF import][import].
 2. Install **Paper Library PDF Import** in Tampermonkey, return to the import page and click **Pair this browser**.
 3. Hover over a PDF link and select **Preview in Papers**. You can also choose **Preview PDF in Papers** from the Tampermonkey menu.
-4. Review the PDF, optionally enter a title, then click **Save to Papers**.
+4. Choose **Preview details** to check the proposed filename, citation, DOI, page count and duplicate status. Edit the paper title if needed, preview again, then click **Save to Papers**. The library assigns the next available number when you save.
 
 For a website-created `blob:https://…` PDF, keep the source page open with the userscript active. Paste the address into **PDF URL** on the import page and select **Save PDF to Papers**. The source tab reads the PDF and sends it to your local library.
 

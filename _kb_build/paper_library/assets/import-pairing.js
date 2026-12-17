@@ -11,6 +11,82 @@
   const address = form.elements.pdfUrl;
   const authorization = 'Bearer ' + document.querySelector('#pairing-code').value;
   let selectedFile;
+  const previewButton = document.querySelector('#preview-details');
+  const details = document.querySelector('#details');
+  let revision = 0;
+
+  function clearDetails() {
+    revision++;
+    details.hidden = true;
+    delete details.dataset.hash;
+  }
+  form.addEventListener('input', clearDetails);
+  form.addEventListener('paper-details', event => {
+    const result = JSON.parse(event.detail);
+    details.hidden = false;
+    details.replaceChildren();
+    if (result.message) {
+      details.textContent = result.message;
+      return;
+    }
+    details.dataset.hash = result.sha256;
+    const citation = result.citation;
+    const list = document.createElement('dl');
+    for (const [label, value] of [
+      [result.duplicate ? 'Already saved' : 'Proposed filename', result.file || 'Enter a paper title and preview again.'],
+      ['Title', citation.title], ['Author', citation.author], ['Year', citation.year],
+      ['Venue', citation.venue], ['DOI', citation.doi], ['Pages', result.pages],
+    ]) {
+      const term = document.createElement('dt');
+      const description = document.createElement('dd');
+      term.textContent = label;
+      description.textContent = value || 'Unknown';
+      list.append(term, description);
+    }
+    details.append(list);
+    if (!result.duplicate && result.file) {
+      const note = document.createElement('small');
+      note.textContent = 'The number is assigned when you save. Indexing may refine the citation.';
+      details.append(note);
+    }
+  });
+
+  previewButton.addEventListener('click', async event => {
+    if (!event.isTrusted) return;
+    const file = selectedFile || (!address.disabled && !address.value && form.elements.pdfFile.files[0]);
+    if (!file && form.dataset.previewReady) return;
+    event.stopImmediatePropagation();
+    clearDetails();
+    const current = revision;
+    function show(result) {
+      if (revision === current) form.dispatchEvent(new CustomEvent('paper-details', {detail: JSON.stringify(result)}));
+    }
+    if (!file) {
+      show({message: 'Choose a PDF file, or update and pair Tampermonkey to preview a URL.'});
+      return;
+    }
+    previewButton.disabled = true;
+    show({message: 'Checking filename and citation…'});
+    try {
+      const response = await localRequest('/api/import/preview', {
+        body: file, headers: pdfHeaders(file),
+      });
+      show(await response.json());
+    } catch (error) {
+      show({message: error.message});
+    } finally {
+      previewButton.disabled = false;
+    }
+  }, true);
+
+  function pdfHeaders(file) {
+    return {
+      'Content-Type': 'application/pdf',
+      'X-Paper-Filename': encodeURIComponent(file.name),
+      'X-Paper-Title': encodeURIComponent(form.elements.pdfTitle.value.trim()),
+      'X-Paper-Hash': details.dataset.hash || '',
+    };
+  }
 
   address.addEventListener('input', () => {
     const value = address.value.trim();
@@ -49,6 +125,7 @@
       const name = decodeURIComponent(response.headers.get('X-Paper-Filename'));
       const pdf = await response.blob();
       if (document.body.classList.contains('viewing')) return;
+      clearDetails();
       selectedFile = new File([pdf], name, {type: 'application/pdf'});
       framePreview.src = URL.createObjectURL(selectedFile);
       framePreview.hidden = false;
@@ -78,13 +155,10 @@
     try {
       const response = await localRequest('/api/import', {
         body: selectedFile,
-        headers: {
-          'Content-Type': 'application/pdf',
-          'X-Paper-Filename': encodeURIComponent(selectedFile.name),
-          'X-Paper-Title': encodeURIComponent(form.elements.pdfTitle.value.trim()),
-        },
+        headers: pdfHeaders(selectedFile),
       });
       const receipt = await response.json();
+      clearDetails();
       status.textContent = (receipt.duplicate ? 'Already in Papers · ' : 'Saved in Papers · ') + receipt.file;
     } catch (error) {
       status.textContent = error.message;

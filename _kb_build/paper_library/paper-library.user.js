@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Paper Library PDF Import
 // @namespace    paper-library-preview
-// @version      1.6.0
+// @version      1.7.0
 // @description  File a PDF you select in the local numbered Papers library.
 // @match        https://*/*
 // @match        http://*/*
@@ -108,14 +108,14 @@
     });
   }
 
-  async function saveBlobAddress(value, title, token) {
+  async function saveBlobAddress(value, title, token, options) {
     const url = new URL(value);
     url.hash = '';
     if (url.origin === library || !/^https?:\/\//.test(url.origin)) {
       const item = await readBlob(url.href).catch(() => {
         throw new Error('Firefox could not read this private or expired blob. Press Ctrl+S in the PDF tab and choose Preview latest download.');
       });
-      return savePdf(item, title, token);
+      return savePdf(item, title, token, options);
     }
     const id = 'pdf-' + crypto.getRandomValues(new Uint32Array(4)).join('-');
     const channel = 'blob-request:' + url.origin;
@@ -124,7 +124,7 @@
     try {
       const {responder} = await offer;
       const result = waitForReply(id + ':receipt', 130000, 'The source tab did not confirm the save. Check your library.');
-      GM_setValue(responder, {title});
+      GM_setValue(responder, {title, options});
       const receipt = await result;
       if (receipt.error) throw new Error(receipt.error);
       return receipt;
@@ -147,22 +147,23 @@
     GM_setValue(request.id, {responder});
     const selection = await accepted;
     if (!selection) return;
-    const receipt = await savePdf(item, selection.title, token).catch(error => ({error: error.message}));
+    const receipt = await savePdf(item, selection.title, token, selection.options).catch(error => ({error: error.message}));
     GM_setValue(request.id + ':receipt', receipt);
   }
 
-  async function savePdf({pdf, filename}, title, token) {
+  async function savePdf({pdf, filename}, title, token, {inspect = false, hash = ''} = {}) {
     if (pdf.size > maxBytes) throw new Error('The PDF exceeds the 256 MB import limit.');
     if (await pdf.slice(0, 5).text() !== '%PDF-') throw new Error('The selected item is not a PDF.');
     return new Promise((resolve, reject) => {
       GM_xmlhttpRequest({
         method: 'POST',
-        url: library + '/api/import',
+        url: library + (inspect ? '/api/import/preview' : '/api/import'),
         headers: {
           Authorization: 'Bearer ' + token,
           'Content-Type': 'application/pdf',
           'X-Paper-Title': encodeURIComponent(title),
           'X-Paper-Filename': encodeURIComponent(filename),
+          'X-Paper-Hash': hash,
         },
         data: pdf,
         responseType: 'json',
@@ -202,6 +203,10 @@
     const view = page.defaultView;
     const frame = page.querySelector('#pdf-preview');
     const drop = page.querySelector('#drop-pdf');
+    const inspectButton = page.querySelector('#preview-details');
+    const details = page.querySelector('#details');
+    let revision = 0;
+    form.addEventListener('input', () => revision++);
     let preview;
     let pending;
     let busy = false;
@@ -226,6 +231,11 @@
         view.addEventListener('pagehide', event => {
           if (!event.persisted) view.URL.revokeObjectURL(src);
         }, {once: true});
+        revision++;
+        if (details) {
+          details.hidden = true;
+          delete details.dataset.hash;
+        }
         preview = item;
         frame.src = src;
         frame.hidden = false;
@@ -254,37 +264,63 @@
         pending = null;
       }
     });
-    form.addEventListener('submit', async event => {
+    async function submit(event, inspect = false) {
       event.preventDefault();
-      if (!event.isTrusted || save.disabled) return;
+      if (!event.isTrusted || busy) return;
+      const current = revision;
+      function show(result) {
+        if (current !== revision) return;
+        form.dispatchEvent(new view.CustomEvent('paper-details', {detail: JSON.stringify(result)}));
+      }
+      function message(text) {
+        if (inspect) show({message: text});
+        else status.textContent = text;
+      }
       const token = GM_getValue(pairingKey, '');
       if (token !== code.value) {
-        status.textContent = 'Pair this browser before importing.';
+        message('Pair this browser before importing.');
         return;
       }
       const link = form.elements.pdfUrl.value.trim();
       const file = form.elements.pdfFile.files[0];
       if (!preview && Boolean(link) === Boolean(file)) {
-        status.textContent = 'Enter a PDF URL or choose a PDF file.';
+        message('Enter a PDF URL or choose a PDF file.');
         return;
       }
       const title = form.elements.pdfTitle.value.trim();
-      save.disabled = true;
-      status.textContent = 'Reading the PDF…';
+      const options = {inspect, hash: inspect ? '' : details?.dataset.hash || ''};
+      busy = save.disabled = true;
+      if (inspectButton) inspectButton.disabled = true;
+      message(inspect ? 'Checking filename and citation…' : 'Reading the PDF…');
       try {
+        let result;
         if (!preview && /^blob:/i.test(link)) {
-          status.textContent = 'Reading the blob from its source tab…';
-          status.textContent = receiptMessage(await saveBlobAddress(link, title, token));
-          return;
+          result = await saveBlobAddress(link, title, token, options);
+        } else {
+          const selection = preview || (file ? {pdf: file, filename: file.name} : await downloadPdf(pdfUrl(link)));
+          result = await savePdf(selection, title, token, options);
         }
-        const selection = preview || (file ? {pdf: file, filename: file.name} : await downloadPdf(pdfUrl(link)));
-        status.textContent = receiptMessage(await savePdf(selection, title, token));
+        if (inspect) {
+          show(result);
+        } else {
+          if (details) {
+            details.hidden = true;
+            delete details.dataset.hash;
+          }
+          status.textContent = receiptMessage(result);
+        }
       } catch (error) {
-        status.textContent = error.message;
+        message(error.message);
       } finally {
-        save.disabled = false;
+        busy = save.disabled = false;
+        if (inspectButton) inspectButton.disabled = false;
       }
-    });
+    }
+    form.addEventListener('submit', event => submit(event));
+    if (inspectButton) {
+      form.dataset.previewReady = 'true';
+      inspectButton.addEventListener('click', event => submit(event, true));
+    }
     save.disabled = !alreadyPaired;
     pair.disabled = false;
     if (!frame || !drop) return;
