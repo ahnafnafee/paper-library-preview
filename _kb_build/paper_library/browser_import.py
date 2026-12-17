@@ -10,6 +10,7 @@ import threading
 import unicodedata
 from pathlib import Path
 
+import bibliography
 import paper_index as papers
 
 PORT = 8879
@@ -80,6 +81,27 @@ def filename(root, number, title):
     return prefix + title + suffix
 
 
+def suggested_title(document, original_name):
+    fallback = re.split(r"[/\\]", original_name)[-1]
+    fallback = re.sub(r"^\d+\.\s+", "", fallback)
+    fallback = re.sub(r"\.pdf$", "", fallback, flags=re.I)
+    info_title = (document.metadata or {}).get("title")
+    try:
+        xmp = bibliography.xmp_values(document.get_xml_metadata() or "")
+    except (RuntimeError, ValueError):
+        xmp = {}
+    for candidate in (info_title, xmp.get("title"), fallback):
+        value = " ".join((candidate or "").split())
+        if not any(character.isalnum() for character in value):
+            continue
+        if re.match(r"^(untitled|microsoft word|adobe acrobat)\b", value, re.I):
+            continue
+        if re.fullmatch(r"(pdf|download|fulltext|document|paper)(\.pdf)?", value, re.I):
+            continue
+        return value
+    return "Paper"
+
+
 def receive(root, store, stream, size, title, original_name=""):
     if not 5 <= size <= MAX_BYTES:
         raise ValueError("Send a PDF no larger than 256 MB.")
@@ -109,18 +131,10 @@ def receive(root, store, stream, size, title, original_name=""):
             with papers.open_pdf(temporary) as document:
                 if not document.is_pdf or not len(document):
                     raise ValueError("The downloaded PDF has no pages.")
-                metadata_title = (document.metadata or {}).get("title") or ""
+                if not title:
+                    title = suggested_title(document, original_name)
         except (RuntimeError, ValueError) as exc:
             raise ValueError("The downloaded PDF could not be opened.") from exc
-
-        if not title:
-            original_name = re.split(r"[/\\]", original_name)[-1]
-            fallback = re.sub(r"^\d+\.\s+", "", original_name)
-            fallback = re.sub(r"\.pdf$", "", fallback, flags=re.I)
-            choices = (metadata_title, fallback, "Paper")
-            title = next(value for value in choices
-                         if any(character.isalnum() for character in value)
-                         and not re.match(r"^(untitled|microsoft word|adobe acrobat)\b", value.strip(), re.I))
 
         with papers.UpdateLock(store / "browser-import.lock"):
             last_number = 0

@@ -95,7 +95,15 @@ def xmp_values(raw):
     values = {}
     for node in xml.iter():
         key = node.tag.rsplit("}", 1)[-1]
-        if key == "creator":
+        if node.tag == "{http://purl.org/dc/elements/1.1/}title":
+            titles = [child for child in node.iter() if child.tag.endswith("}li") and clean(child.text)]
+            default = next((child for child in titles
+                            if child.get("{http://www.w3.org/XML/1998/namespace}lang") == "x-default"), None)
+            if default is not None:
+                values["title"] = clean(default.text)
+            else:
+                values["title"] = clean(titles[0].text if titles else node.text)
+        elif key == "creator":
             values[key] = "; ".join(clean(child.text) for child in node.iter()
                                     if child.tag.endswith("}li") and child.text)
         elif key in {"publicationName", "journalName", "coverDate", "publicationDate", "doi"} and node.text:
