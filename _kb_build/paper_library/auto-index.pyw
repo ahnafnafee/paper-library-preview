@@ -10,11 +10,11 @@ import traceback
 def main():
     folder = Path(__file__).resolve().parent
     root = folder.parents[1]
-    index = folder / "index"
-    index.mkdir(parents=True, exist_ok=True)
+    state = Path(os.getenv("LOCALAPPDATA") or Path.home() / ".local/state") / "Paper Library Preview"
+    state.mkdir(parents=True, exist_ok=True)
     uv = Path.home() / ".local" / "bin" / "uv.exe"
     script = folder.parent / "embed_index" / "paper_index.py"
-    with (index / "auto-index.log").open("w", encoding="utf-8") as log:
+    with (state / "auto-index.log").open("w", encoding="utf-8") as log:
         print(f"{datetime.now().astimezone().isoformat()} Background paper index check", file=log, flush=True)
         try:
             run = subprocess.run(

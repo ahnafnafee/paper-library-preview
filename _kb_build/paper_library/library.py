@@ -11,7 +11,6 @@ import mimetypes
 import os
 import re
 import shutil
-import socket
 import sys
 import threading
 import time
@@ -38,9 +37,10 @@ import preview_highlights
 from reading_copies import ReadingCopies
 import search_syntax
 
-STORE = HERE / "index"
+SHARED_STORE = HERE / "index"
 PAIRING_STORE = (Path(os.getenv("LOCALAPPDATA") or Path.home() / ".local/state")
                  / "Paper Library Preview" / papers.fingerprint_id({"root": str(ROOT.resolve())}))
+STORE = PAIRING_STORE / "index"
 MANIFEST = STORE / "manifest.json"
 PROGRESS = STORE / "progress.json"
 LOCK = STORE / "update.lock"
@@ -132,6 +132,15 @@ def read_json(path, default):
 
 def save_json(path, data):
     papers.atomic_write(path, json.dumps(data, ensure_ascii=False, indent=1).encode("utf-8"))
+
+
+def cached_path(path):
+    return path if path.is_file() else SHARED_STORE / path.relative_to(STORE)
+
+
+def overlay_manifest():
+    manifest = read_json(cached_path(MANIFEST), {})
+    return manifest if manifest.get("version") == VERSION else {}
 
 
 def kind_of(path):
@@ -315,19 +324,13 @@ def embed_entries(path, kind, entries, model, title):
 
 
 def index_context(device):
-    class LocalUpdateLock(papers.UpdateLock):
-        def _stale(self, holder):
-            return bool(holder.get("pid") and holder.get("host") == socket.gethostname()
-                        and not papers.pid_alive(int(holder["pid"])))
-
-    with LocalUpdateLock(LOCK):
+    with papers.LocalUpdateLock(LOCK):
         base_paths = papers.Paths(ROOT)
         base = papers.load_manifest(base_paths) or {}
         if base.get("fingerprint") != papers.fingerprint():
             base = {}
         ocr = papers.OCRCache(STORE / "ocr.json")
-        existing = read_json(MANIFEST, {})
-        previous = existing.get("files", {}) if existing.get("version") == VERSION else {}
+        previous = overlay_manifest().get("files", {})
         model = Model(device)
         records, problems, completed = {}, {}, {}
         jobs = sorted(sources(), key=lambda job: job[1] == "pdf")
@@ -347,13 +350,14 @@ def index_context(device):
                     key = papers.fingerprint_id({**VERSION, "sha": sha, "kind": kind, "base": reuse_id})
                     number, title = papers.parse_name(rel)
                     shard = shard_path(key)
-                    if old.get("stamp") == stamp and old.get("key") == key and shard.is_file():
+                    cached_shard = cached_path(shard)
+                    if old.get("stamp") == stamp and old.get("key") == key and cached_shard.is_file():
                         records[rel] = old
                         continue
                     save_json(PROGRESS, progress)
                     if key not in completed:
-                        if shard.exists():
-                            meta, _ = load_shard(shard)
+                        if cached_shard.is_file():
+                            meta, _ = load_shard(cached_shard)
                         else:
                             warnings = {}
                             if kind == "pdf":
@@ -398,6 +402,18 @@ def source_hash(rel, size, mtime):
     return papers.sha256_file(ROOT / rel)
 
 
+def overlay_matches(rel, record, stamp):
+    recorded = record.get("stamp", ())
+    if not recorded or recorded[0] != stamp[0]:
+        return False
+    if not cached_path(shard_path(record["key"])).is_file():
+        return False
+    try:
+        return list(stamp) == recorded or source_hash(rel, *stamp) == record["sha"]
+    except OSError:
+        return False
+
+
 def pdf_stamps():
     stamps = {}
     for rel, kind in sources():
@@ -413,15 +429,11 @@ def pdf_stamps():
 
 def sync_new_pdfs(device, settle_seconds=COPY_SETTLE_SECONDS, stop=None, force=False):
     """Reconcile new or changed PDFs after observing a stable size and timestamp."""
-    holder = read_json(LOCK, {})
-    if holder and (holder.get("host") != socket.gethostname() or papers.pid_alive(holder.get("pid", 0))):
-        return
-
-    indexed = read_json(MANIFEST, {}).get("files", {})
+    indexed = overlay_manifest().get("files", {})
 
     def pending_pdfs():
         return {rel: stamp for rel, stamp in pdf_stamps().items()
-                if indexed.get(rel, {}).get("stamp") != list(stamp)}
+                if not overlay_matches(rel, indexed.get(rel, {}), stamp)}
 
     # Observe stability within this run so a new file does not wait another 12 hours.
     pending = pending_pdfs()
@@ -442,12 +454,15 @@ def sync_new_pdfs(device, settle_seconds=COPY_SETTLE_SECONDS, stop=None, force=F
         print("Some PDFs are still changing. The next scheduled run will check again.", flush=True)
         return
     print(f"Checking the index with {len(pending)} new or changed PDF files.", flush=True)
-    index_context(device)
+    try:
+        index_context(device)
+    except papers.LocalLockBusy:
+        return
     refresh_citations_background()
 
 
 def inventory():
-    overlay = read_json(MANIFEST, {})
+    overlay = overlay_manifest()
     base = papers.load_manifest(papers.Paths(ROOT)) or {}
     if base.get("fingerprint") != papers.fingerprint():
         base = {}
@@ -475,7 +490,7 @@ def inventory():
                 stat = path.stat()
             except OSError:
                 continue
-            if record["stamp"] == [stat.st_size, stat.st_mtime_ns]:
+            if overlay_matches(rel, record, (stat.st_size, stat.st_mtime_ns)):
                 candidates[rel] = record
     return base, overlay, candidates
 
@@ -498,7 +513,7 @@ def list_documents(candidates):
 
 
 def with_citations(documents, citations=None):
-    citations = citations if citations is not None else bibliography.read(CITATIONS, {}).get("papers", {})
+    citations = citations if citations is not None else bibliography.read(cached_path(CITATIONS), {}).get("papers", {})
     enriched = []
     for doc in documents:
         citation = next((citations[rel] for rel in [doc["file"], *doc["aliases"]] if rel in citations), {})
@@ -533,13 +548,14 @@ def file_stamp(path):
 
 def build_catalogue(live=None):
     base, overlay, candidates = inventory()
-    citations = bibliography.read(CITATIONS, {})
+    citation_path = cached_path(CITATIONS)
+    citations = bibliography.read(citation_path, {})
     browse_files = dict(candidates)
     pending = {}
     if live is not None:
         indexed = overlay.get("files", {})
         for rel, stamp in live.items():
-            if indexed.get(rel, {}).get("stamp") != list(stamp):
+            if not overlay_matches(rel, indexed.get(rel, {}), stamp):
                 pending[rel] = stamp
             if rel not in candidates:
                 number, title = papers.parse_name(rel)
@@ -554,7 +570,7 @@ def build_catalogue(live=None):
                 doc["note"] = note
     signature = (base.get("fingerprint_id"),
                  tuple((rel, record["sha"], record.get("key")) for rel, record in candidates.items()))
-    search_revision = papers.fingerprint_id({"index": signature, "citations": file_stamp(CITATIONS), "notes": notes})
+    search_revision = papers.fingerprint_id({"index": signature, "citations": file_stamp(citation_path), "notes": notes})
     revision = papers.fingerprint_id({"search": search_revision, "pending": pending})
     return Catalogue(base, overlay, candidates, browse_files, documents, {row["file"]: row for row in documents},
                      citations.get("updated"), revision, search_revision, signature, pending)
@@ -597,7 +613,7 @@ def page_records(rows, params, revision, default_sort):
 class Library:
     def __init__(self, device):
         self.model = Model(device)
-        self.reading = ReadingCopies(ROOT)
+        self.reading = ReadingCopies(ROOT, STORE / "reading-copies")
         self.signature = None
         self.lock = threading.Lock()
         self.catalogue_lock = threading.Lock()
@@ -616,7 +632,8 @@ class Library:
 
     def catalogue(self):
         with self.catalogue_lock:
-            stamps = tuple(file_stamp(path) for path in (papers.Paths(ROOT).manifest, MANIFEST, CITATIONS))
+            stamps = tuple(file_stamp(path) for path in (
+                papers.Paths(ROOT).manifest, cached_path(MANIFEST), cached_path(CITATIONS)))
             now = time.monotonic()
             changed = False
             if now - self.live_checked >= LIVE_SCAN_SECONDS:
@@ -775,7 +792,7 @@ class Library:
                                              "page": int(page), "text": text})
                                    for page, kind, text in zip(pages, kinds, meta["texts"], strict=True))
             if "key" in rec:
-                meta, vectors = load_shard(shard_path(rec["key"]))
+                meta, vectors = load_shard(cached_path(shard_path(rec["key"])))
                 matrices.append(vectors)
                 entries.extend((record, entry) for entry in meta["entries"])
         self.entries = entries
@@ -787,11 +804,15 @@ def status(catalogue=None, include_documents=True):
     base, overlay, candidates = catalogue.base, catalogue.overlay, catalogue.candidates
     docs = catalogue.documents
     counts = Counter(doc["type"] for doc in docs)
-    progress = read_json(PROGRESS, {"state": "Index available" if base else "Build the index"})
+    progress = read_json(PROGRESS, {"state": "Index available" if base or overlay else "Build the index"})
     if progress["state"] == "Indexing":
-        holder = read_json(LOCK, {})
-        if not holder or (holder.get("host") == socket.gethostname() and not papers.pid_alive(holder.get("pid", 0))):
-            progress["state"] = "Paused"
+        try:
+            with papers.LocalUpdateLock(LOCK):
+                progress = read_json(PROGRESS, progress)
+                if progress["state"] == "Indexing":
+                    progress["state"] = "Paused"
+        except papers.LocalLockBusy:
+            pass
     figures = sum(candidates.get(doc["file"], {}).get("counts", {}).get("visual", 0)
                   for doc in docs if doc["type"] == "pdf")
     scans = sum(len(meta["image_pages"]) for meta in base.get("contents", {}).values())
@@ -828,7 +849,11 @@ def render_thumbnail(path, stamp):
 
 
 def refresh_citations(force=False, retry_missing=False):
-    with papers.UpdateLock(CITATION_LOCK):
+    with papers.LocalUpdateLock(CITATION_LOCK):
+        if not CITATIONS.is_file():
+            seed = bibliography.read(cached_path(CITATIONS), {})
+            if seed:
+                save_json(CITATIONS, seed)
         return bibliography.build(ROOT, CITATIONS, [rel for rel, kind in sources() if kind == "pdf"],
                                   force, retry_missing)
 
@@ -836,6 +861,8 @@ def refresh_citations(force=False, retry_missing=False):
 def refresh_citations_background():
     try:
         refresh_citations()
+    except papers.LocalLockBusy:
+        pass
     except (Exception, SystemExit) as exc:
         print(f"Citation refresh: {exc}", file=sys.stderr, flush=True)
 
@@ -932,6 +959,8 @@ def serve(library, port, open_browser):
                 pass
             except (ValueError, TimeoutError) as exc:
                 self.send_json({"error": str(exc)}, 400)
+            except papers.LocalLockBusy:
+                self.send_json({"error": "Another import is in progress on this PC. Try again shortly."}, 409)
             except (Exception, SystemExit) as exc:
                 print(f"PDF import: {exc}", file=sys.stderr, flush=True)
                 self.send_json({"error": "The PDF could not be filed. Check the local library console."}, 500)
@@ -1127,10 +1156,10 @@ def main(argv=None):
     if args.command == "update":
         index_context(args.device)
         refresh_citations_background()
-        ReadingCopies(ROOT).watch(pdf_stamps, source_hash, LIVE_SETTLE_SECONDS)
+        ReadingCopies(ROOT, STORE / "reading-copies").watch(pdf_stamps, source_hash, LIVE_SETTLE_SECONDS)
     elif args.command == "sync":
         sync_new_pdfs(args.device)
-        ReadingCopies(ROOT).watch(pdf_stamps, source_hash, COPY_SETTLE_SECONDS)
+        ReadingCopies(ROOT, STORE / "reading-copies").watch(pdf_stamps, source_hash, COPY_SETTLE_SECONDS)
     elif args.command == "metadata":
         print(f"Citations checked for {refresh_citations(args.refresh, args.missing)} PDF files.")
     elif args.command == "status":

@@ -47,6 +47,7 @@ import math
 import os
 import re
 import shutil
+import errno
 import socket
 import sys
 import time
@@ -502,6 +503,39 @@ def pid_alive(pid: int) -> bool:
     except PermissionError:
         return True
     return True
+
+
+class LocalLockBusy(Exception):
+    pass
+
+
+class LocalUpdateLock:
+    """An OS lock on a local file, released automatically when a process exits."""
+
+    def __init__(self, path):
+        self.path = path
+
+    def __enter__(self):
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        self.handle = self.path.open("a+b")
+        try:
+            if os.name == "nt":
+                import msvcrt
+
+                msvcrt.locking(self.handle.fileno(), msvcrt.LK_NBLCK, 1)
+            else:
+                import fcntl
+
+                fcntl.flock(self.handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError as exc:
+            self.handle.close()
+            if exc.errno in (errno.EACCES, errno.EAGAIN, errno.EDEADLK):
+                raise LocalLockBusy(f"Another local operation is using {self.path.name}.") from exc
+            raise
+        return self
+
+    def __exit__(self, *exc):
+        self.handle.close()
 
 
 class UpdateLock:

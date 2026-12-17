@@ -69,7 +69,7 @@ Choose **Paper text**, **Figures & tables** or **Notes & context** to narrow a s
 
 Click **ADHD Mode** on a paper card for a single-column Verdana reading copy. The paper title opens the original PDF. Click **Read note** on papers with a linked note, or **Markdown preview** on a Markdown result. The note reader has a **View Markdown source** toggle.
 
-The library reuses matching PDFs in `Reading Copies` by source SHA-256. Live indexing, **Index now**, the manual indexing launcher, and scheduled indexing generate missing copies in `Reading Copies/_generated` after PDFs settle. A reading tab refreshes while its copy is being prepared. The converter preserves original page crops where reflow is unreliable.
+The library reuses matching PDFs in `Reading Copies` by source SHA-256, including previously generated copies. Live indexing, **Index now**, the manual indexing launcher, and scheduled indexing generate missing copies in the local cache after PDFs settle. A reading tab refreshes while its copy is being prepared. The converter preserves original page crops where reflow is unreliable.
 
 Install the [papers-to-markdown reading prerequisites](https://github.com/ahnafnafee/papers-to-markdown/blob/main/docs/reading-guide.md). The library looks for its checkout at `%USERPROFILE%\Documents\GitHub\papers-to-markdown`. Set `PAPER_LIBRARY_CONVERTER` to your checkout directory if you use another location. Restart the library to pick up the setting.
 
@@ -101,7 +101,13 @@ The open library watches for new PDFs. To check every 12 hours while signed in w
 .\_kb_build\paper_library\auto-index.ps1 -Register
 ```
 
-The task runs once on registration. It uses Python 3.12's windowless launcher and expects uv at `%USERPROFILE%\.local\bin\uv.exe`. Check `_kb_build/paper_library/index/auto-index.log` for the latest run. To stop scheduled checks, disable **Paper Library Automatic Index** in Windows Task Scheduler.
+The task runs once on registration. It uses Python 3.12's windowless launcher and expects uv at `%USERPROFILE%\.local\bin\uv.exe`. Check `%LOCALAPPDATA%\Paper Library Preview\auto-index.log` for the latest run. To stop scheduled checks, disable **Paper Library Automatic Index** in Windows Task Scheduler.
+
+### Using the library on multiple PCs
+
+Keep the papers and existing index folders in the shared library. Each PC can reuse compatible embeddings from the synced index. Index updates, citation refreshes, generated reading copies, and their locks live under `%LOCALAPPDATA%\Paper Library Preview`. Existing shared locks can remain in place. Restart the updated app on each PC so it uses local locks.
+
+New papers sync through OneDrive and each PC indexes them as they arrive. New embeddings stay in the PC's local cache. If you import papers on both PCs, let each import sync before starting another to avoid assigning the same number twice.
 
 ## Command line
 

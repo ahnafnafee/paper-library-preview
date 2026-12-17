@@ -175,7 +175,7 @@ def receive(root, store, stream, size, title, original_name="", *, preview=False
         if preview:
             citation = bibliography.lookup(inbox, temporary.name, title, {}) if title else {}
             details = {"citation": citation, "pages": pages, "sha256": digest.hexdigest()}
-        with papers.UpdateLock(store / "browser-import.lock"):
+        with papers.LocalUpdateLock(store / "browser-import.lock"):
             last_number = 0
             for path in root.iterdir():
                 match = PDF_NAME.fullmatch(path.name)

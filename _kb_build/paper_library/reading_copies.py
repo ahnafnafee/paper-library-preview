@@ -14,11 +14,11 @@ import paper_index as papers
 
 
 class ReadingCopies:
-    def __init__(self, root):
+    def __init__(self, root, generated):
         self.root = root.resolve()
         self.directory = self.root / "Reading Copies"
         self.archive = self.root / bibliography.COLLECTION
-        self.generated = self.directory / "_generated"
+        self.generated = generated
         self.wake = threading.Event()
         self.rescan = threading.Event()
         self.lock = threading.Lock()
@@ -32,9 +32,6 @@ class ReadingCopies:
                 for item in report.get("documents", [])
                 if item.get("sha256") and item.get("outputs", {}).get("pdf", {}).get("filename")}
 
-    def output_folder(self, sha):
-        return self.generated / sha / f"paper--{sha[:8]}"
-
     def find(self, sha):
         try:
             stat = self.archive.stat()
@@ -46,12 +43,14 @@ class ReadingCopies:
                 path = (self.directory / name).resolve()
                 if path.is_relative_to(self.directory) and path.is_file():
                     return path
-        folder = self.output_folder(sha)
-        report = bibliography.read(folder / "conversion-report.json", {})
-        if not report.get("complete") or report.get("request", {}).get("source_sha256") != sha:
-            return None
-        path = (folder / "paper.reading.pdf").resolve()
-        return path if path.is_relative_to(self.directory) and path.is_file() else None
+        for directory in (self.generated, self.directory / "_generated"):
+            folder = directory / sha / f"paper--{sha[:8]}"
+            report = bibliography.read(folder / "conversion-report.json", {})
+            if report.get("complete") and report.get("request", {}).get("source_sha256") == sha:
+                path = (folder / "paper.reading.pdf").resolve()
+                if path.is_relative_to(directory.resolve()) and path.is_file():
+                    return path
+        return None
 
     def request(self, rel, sha):
         with self.lock:
@@ -72,7 +71,7 @@ class ReadingCopies:
         uv = shutil.which("uv")
         if not uv or not (converter / "read.py").is_file():
             raise RuntimeError("Install uv and set PAPER_LIBRARY_CONVERTER to the papers-to-markdown checkout.")
-        with papers.UpdateLock(self.generated / sha / "conversion.lock"):
+        with papers.LocalUpdateLock(self.generated / sha / "conversion.lock"):
             if self.find(sha):
                 return
             subprocess.run([uv, "run", "--locked", "--script", str(converter / "read.py"), str(source),
@@ -124,7 +123,7 @@ class ReadingCopies:
                     if missing:
                         try:
                             self.convert(path, sha)
-                        except SystemExit:
+                        except papers.LocalLockBusy:
                             # A scheduled run or another server is converting the same source.
                             continue
                         except (OSError, RuntimeError, subprocess.SubprocessError) as error:
