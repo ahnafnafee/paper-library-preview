@@ -738,15 +738,16 @@ def status(catalogue=None, include_documents=True):
     return report
 
 
-def render_preview(path, page, thumbnail=False):
+def render_preview(path, page, thumbnail=False, reader=False):
     import pymupdf
 
     with papers.open_pdf(path) as doc:
         if not 1 <= page <= len(doc):
             raise ValueError("Page is out of range")
         sheet = doc[page - 1]
-        if thumbnail:
-            scale = min(0.65, 180 / max(1, sheet.rect.width), 240 / max(1, sheet.rect.height))
+        if thumbnail or reader:
+            scale = (min(4, 3200 / max(1, sheet.rect.width, sheet.rect.height)) if reader else
+                     min(0.65, 180 / max(1, sheet.rect.width), 240 / max(1, sheet.rect.height)))
             pixels = sheet.get_pixmap(matrix=pymupdf.Matrix(scale, scale), alpha=False)
         else:
             pixels = sheet.get_pixmap(dpi=100, colorspace=pymupdf.csRGB, alpha=False)
@@ -951,7 +952,8 @@ def serve(library, port, open_browser):
                                                       use_ocr=params.get("stage") != "native"))
                 elif route in {"/preview", "/thumbnail"} and source_type == "pdf":
                     thumbnail = route == "/thumbnail"
-                    content = render_thumbnail(path, stamp) if thumbnail else render_preview(path, int(params.get("page", "1")))
+                    content = render_thumbnail(path, stamp) if thumbnail else render_preview(
+                        path, int(params.get("page", "1")), reader=params.get("reader") == "1")
                     cache = "private, max-age=604800, immutable" if thumbnail and params.get("v") == record["sha"][:12] else "no-store"
                     self.send_bytes(content, "image/png", cache=cache)
                 elif source_type == "context":
